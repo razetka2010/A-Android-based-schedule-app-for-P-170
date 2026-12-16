@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Schedule P-170</string>
+    <string name="widget_lessons_description">Upcoming classes for group P-170</string>
+    <string name="widget_countdown_description">Countdown to the end or start of a class</string>
+    <string name="widget_ring_description">Progress of the current or next class</string>
+    <string name="widget_day_end_description">Time remaining until the end of the school day</string>
+</resources>

@@ -9,7 +9,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -32,7 +31,6 @@ data class Lesson(
             if (p.size < 2) Int.MAX_VALUE
             else (p[0].toIntOrNull() ?: 99) * 60 + (p[1].toIntOrNull() ?: 99)
         }
-
     fun startDateTime(): LocalDateTime? = runCatching {
         LocalDate.parse(dateKey).atTime(
             startText.substringBefore(":").toInt(),
@@ -136,14 +134,39 @@ object ScheduleApi {
             )
         }
 
-    private fun request(path: String): JSONObject {
+    suspend fun publishNote(subject: String, author: String, content: String) =
+        withContext(Dispatchers.IO) {
+            request(
+                path = "/api/notes",
+                method = "POST",
+                body = JSONObject()
+                    .put("subject", subject)
+                    .put("author", author)
+                    .put("content", content)
+            )
+        }
+
+    private fun request(
+        path: String,
+        method: String = "GET",
+        body: JSONObject? = null
+    ): JSONObject {
         val connection = (URL("$BASE_URL$path").openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
+            requestMethod = method
             connectTimeout = 25_000
             readTimeout = 25_000
             setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
         }
         try {
+            body?.let { payload ->
+                connection.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    writer.write(payload.toString())
+                }
+            }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
@@ -182,19 +205,4 @@ fun htmlToText(html: String): String {
         .replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
         .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
         .replace(Regex("\\n{3,}"), "\n\n").trim()
-}
-
-fun subjectEmoji(subject: String): String {
-    val value = subject.lowercase()
-    return when {
-        "информат" in value || "программ" in value -> "💻"
-        "математ" in value || "алгебр" in value -> "∑"
-        "физик" in value -> "⚛"
-        "биолог" in value -> "🌿"
-        "хими" in value -> "🧪"
-        "географ" in value -> "🌍"
-        "англ" in value || "русск" in value -> "📖"
-        "физкульт" in value -> "🏃"
-        else -> "📚"
-    }
 }

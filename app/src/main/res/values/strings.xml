@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Расписание П-170</string>
+    <string name="widget_lessons_description">Ближайшие пары группы П-170</string>
+    <string name="widget_countdown_description">Отсчёт до конца или начала пары</string>
+    <string name="widget_ring_description">Прогресс текущей или следующей пары</string>
+    <string name="widget_day_end_description">Время до конца учебного дня</string>
 </resources>

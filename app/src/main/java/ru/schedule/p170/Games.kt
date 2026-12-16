@@ -1,21 +1,27 @@
 package ru.schedule.p170
 
 import android.content.SharedPreferences
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +49,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -62,10 +71,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalContext
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 
 @Composable
 fun GamesHub(language: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
+    val context = LocalContext.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp),
@@ -74,21 +86,24 @@ fun GamesHub(language: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onBack) { Text("‹  ${tr(language, "profile")}") }
-                Text(tr(language, "games"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(tr(language, "games"), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             }
         }
         item {
             GameMenuCard("🀄️", tr(language, "mahjong"), tr(language, "mahjong_subtitle"), Color(0xFF117C5A)) {
+                gameHaptic(context, GameHaptic.LIGHT)
                 onSelect("mahjong")
             }
         }
         item {
             GameMenuCard("🔢", "2048", if (language == "ru") "Объединяй плитки и дойди до 2048" else "Merge tiles and reach 2048", Color(0xFFEF8B3A)) {
+                gameHaptic(context, GameHaptic.LIGHT)
                 onSelect("2048")
             }
         }
         item {
             GameMenuCard("🐍", tr(language, "snake"), tr(language, "snake_subtitle"), Color(0xFF188A62)) {
+                gameHaptic(context, GameHaptic.LIGHT)
                 onSelect("snake")
             }
         }
@@ -97,19 +112,29 @@ fun GamesHub(language: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
 
 @Composable
 private fun GameMenuCard(emoji: String, title: String, subtitle: String, color: Color, onClick: () -> Unit) {
+    val darkerColor = Color(color.red * .78f, color.green * .78f, color.blue * .78f)
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().iosClickable(onClick),
         shape = RoundedCornerShape(22.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().background(color).padding(18.dp),
+            Modifier.fillMaxWidth()
+                .background(Brush.horizontalGradient(listOf(color, darkerColor)))
+                .padding(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(subtitle, color = Color.White.copy(alpha = .85f))
             }
-            Text(emoji, fontSize = 42.sp, modifier = Modifier.padding(start = 10.dp))
+            Box(
+                Modifier.padding(start = 10.dp).size(58.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(Color.White.copy(alpha = .16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(emoji, fontSize = 36.sp)
+            }
         }
     }
 }
@@ -129,6 +154,7 @@ private enum class SnakeDirection {
 
 @Composable
 fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPreferences) {
+    val context = LocalContext.current
     var snake by remember { mutableStateOf(listOf(SnakeCell(5, 8), SnakeCell(4, 8), SnakeCell(3, 8))) }
     var food by remember { mutableStateOf(SnakeCell(10, 8)) }
     var direction by remember { mutableStateOf(SnakeDirection.RIGHT) }
@@ -139,6 +165,7 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
     val latestDirection by rememberUpdatedState(direction)
     val latestTurn by rememberUpdatedState<(SnakeDirection) -> Unit> { next ->
         if (!gameOver && next != direction.opposite()) {
+            gameHaptic(context, GameHaptic.LIGHT)
             direction = next
             running = true
         }
@@ -166,12 +193,14 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
             val eating = next == food
             val bodyToCheck = if (eating) snake else snake.dropLast(1)
             if (next.x !in 0 until 16 || next.y !in 0 until 16 || next in bodyToCheck) {
+                gameHaptic(context, GameHaptic.FAILURE)
                 gameOver = true
                 running = false
                 break
             }
             snake = listOf(next) + if (eating) snake else snake.dropLast(1)
             if (eating) {
+                gameHaptic(context, GameHaptic.SUCCESS)
                 score += 1
                 food = randomFood(snake)
             }
@@ -186,12 +215,12 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
     val animatedSnake = snake.mapIndexed { index, cell ->
         val x by animateFloatAsState(
             cell.x.toFloat(),
-            animationSpec = tween(110),
+            animationSpec = tween(110, easing = LinearEasing),
             label = "snake-x-$index"
         )
         val y by animateFloatAsState(
             cell.y.toFloat(),
-            animationSpec = tween(110),
+            animationSpec = tween(110, easing = LinearEasing),
             label = "snake-y-$index"
         )
         DrawSnakeCell(x, y)
@@ -240,7 +269,12 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
                         }
                     )
                 }
-                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { reset() }) }
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = {
+                        gameHaptic(context, GameHaptic.LIGHT)
+                        reset()
+                    })
+                }
         ) {
             val cellSize = size.width / 16
             for (y in 0 until 16) for (x in 0 until 16) {
@@ -274,9 +308,18 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
 @Composable
 private fun ScoreCard(label: String, value: String) {
     Card(shape = RoundedCornerShape(14.dp)) {
-        Column(Modifier.width(110.dp).padding(horizontal = 12.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(90.dp).padding(horizontal = 8.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            AnimatedContent(
+                targetState = value,
+                transitionSpec = {
+                    (fadeIn(tween(100)) + scaleIn(initialScale = .82f))
+                        .togetherWith(fadeOut(tween(70)) + scaleOut(targetScale = 1.12f))
+                },
+                label = "score-card-$label"
+            ) { shownValue ->
+                Text(shownValue, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            }
         }
     }
 }
@@ -303,12 +346,14 @@ private val mahjongLayers = listOf(
 )
 
 @Composable
-fun MahjongGameScreen(language: String, onBack: () -> Unit) {
+fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedPreferences) {
+    val context = LocalContext.current
     var tiles by remember { mutableStateOf(dealMahjong()) }
     var removed by remember { mutableStateOf(emptySet<Int>()) }
     var selected by remember { mutableStateOf<Int?>(null) }
     var hint by remember { mutableStateOf(emptySet<Int>()) }
     var moves by remember { mutableStateOf(0) }
+    var bestMoves by remember { mutableStateOf(preferences.getInt("bestMahjong", 0)) }
     val alive = tiles.filterNot { it.id in removed }
     val alivePositions = alive.map { it.position }.toSet()
     fun isFree(tile: MahjongTile): Boolean = isFreePosition(tile.position, alivePositions)
@@ -316,6 +361,7 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit) {
     val canMove = freeTiles.groupBy { it.face }.values.any { it.size > 1 }
 
     fun restart() {
+        gameHaptic(context, GameHaptic.LIGHT)
         tiles = dealMahjong()
         removed = emptySet()
         selected = null
@@ -326,6 +372,7 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit) {
         val pair = freeTiles.groupBy { it.face }.values.firstOrNull { it.size > 1 }
         hint = pair?.take(2)?.map { it.id }?.toSet().orEmpty()
         selected = null
+        gameHaptic(context, GameHaptic.LIGHT)
     }
     fun shuffle() {
         val rest = alive
@@ -337,20 +384,37 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit) {
         }
         selected = null
         hint = emptySet()
+        gameHaptic(context, GameHaptic.LIGHT)
     }
     fun tap(tile: MahjongTile) {
         if (!isFree(tile)) return
         hint = emptySet()
         val firstId = selected
         when {
-            firstId == null -> selected = tile.id
-            firstId == tile.id -> selected = null
+            firstId == null -> {
+                selected = tile.id
+                gameHaptic(context, GameHaptic.LIGHT)
+            }
+            firstId == tile.id -> {
+                selected = null
+                gameHaptic(context, GameHaptic.LIGHT)
+            }
             tiles[firstId].face == tile.face -> {
                 removed = removed + firstId + tile.id
                 selected = null
                 moves++
+                gameHaptic(context, GameHaptic.SUCCESS)
             }
-            else -> selected = tile.id
+            else -> {
+                selected = tile.id
+                gameHaptic(context, GameHaptic.FAILURE)
+            }
+        }
+    }
+    LaunchedEffect(alive.size, moves) {
+        if (alive.isEmpty() && (bestMoves == 0 || moves < bestMoves)) {
+            bestMoves = moves
+            preferences.edit().putInt("bestMahjong", moves).apply()
         }
     }
 
@@ -362,6 +426,8 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit) {
             ScoreCard(tr(language, "tiles"), alive.size.toString())
             Spacer(Modifier.width(10.dp))
             ScoreCard(tr(language, "moves"), moves.toString())
+            Spacer(Modifier.width(10.dp))
+            ScoreCard(tr(language, "best"), bestMoves.takeIf { it > 0 }?.toString() ?: "—")
         }
         BoxWithConstraints(
             Modifier.fillMaxWidth().weight(1f)
@@ -442,7 +508,7 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit) {
                             },
                             RoundedCornerShape(7.dp)
                         )
-                        .clickable(enabled = free) { tap(tile) },
+                        .iosClickable(enabled = free) { tap(tile) },
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedContent(
@@ -464,7 +530,9 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit) {
                         Text("🎉", fontSize = 42.sp)
                         Text(tr(language, "you_won"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("${tr(language, "moves")}: $moves")
+                        if (bestMoves > 0) Text("${tr(language, "best")}: $bestMoves")
                         Text(tr(language, "mahjong_gestures"), textAlign = TextAlign.Center, fontSize = 12.sp)
+                        TextButton(onClick = ::restart) { Text(tr(language, "new_game")) }
                     }
                 }
             }
@@ -516,6 +584,270 @@ private fun dealMahjong(): List<MahjongTile> {
         }
     }
     return positions.mapIndexed { id, position -> MahjongTile(id, position, (id / 2) % mahjongFaces.size) }
+}
+
+@Composable
+fun Game2048Screen(
+    language: String,
+    onBack: () -> Unit,
+    preferences: SharedPreferences
+) {
+    val context = LocalContext.current
+    var board by remember { mutableStateOf(newBoard()) }
+    var score by remember { mutableStateOf(0) }
+    var best by remember { mutableStateOf(preferences.getInt("best2048", 0)) }
+    var gameOver by remember { mutableStateOf(false) }
+    var won by remember { mutableStateOf(false) }
+
+    fun reset() {
+        board = newBoard()
+        score = 0
+        gameOver = false
+        won = false
+        gameHaptic(context, GameHaptic.LIGHT)
+    }
+
+    fun move(direction: Int) {
+        if (gameOver) return
+        val result = move2048(board, direction)
+        if (!result.changed) return
+        val nextBoard = spawnTile2048(result.board)
+        board = nextBoard
+        score += result.scoreGained
+        if (score > best) {
+            best = score
+            preferences.edit().putInt("best2048", best).apply()
+        }
+        val reachedGoal = !won && nextBoard.any { row -> row.any { it?.value == 2048 } }
+        if (reachedGoal) won = true
+        val noMovesLeft = !has2048Moves(nextBoard)
+        if (noMovesLeft) {
+            gameOver = true
+            gameHaptic(context, GameHaptic.FAILURE)
+        } else {
+            gameHaptic(
+                context,
+                if (reachedGoal || result.scoreGained > 0) GameHaptic.SUCCESS else GameHaptic.LIGHT
+            )
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("‹  ${tr(language, "games")}") }
+        }
+        Text("2048", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ScoreCard(tr(language, "score"), score.toString())
+            ScoreCard(tr(language, "best"), best.toString())
+        }
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFFB8ADA1))
+                .pointerInput(gameOver) {
+                    var dragX = 0f
+                    var dragY = 0f
+                    detectDragGestures(
+                        onDragStart = { dragX = 0f; dragY = 0f },
+                        onDragEnd = {
+                            if (kotlin.math.abs(dragX) + kotlin.math.abs(dragY) >= 20f) {
+                                move(
+                                    when {
+                                        kotlin.math.abs(dragX) > kotlin.math.abs(dragY) ->
+                                            if (dragX > 0) 3 else 0
+                                        dragY > 0 -> 2
+                                        else -> 1
+                                    }
+                                )
+                            }
+                        },
+                        onDrag = { change, amount ->
+                            dragX += amount.x
+                            dragY += amount.y
+                            change.consume()
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { reset() })
+                }
+        ) {
+            val gap = 6.dp
+            val cellSize = (maxWidth - gap * 3) / 4
+            for (row in 0..3) {
+                for (col in 0..3) {
+                    Box(
+                        Modifier.offset(x = (cellSize + gap) * col, y = (cellSize + gap) * row)
+                            .size(cellSize)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFCEC4B8))
+                    )
+                }
+            }
+            board.forEachIndexed { row, values ->
+                values.forEachIndexed { col, tile ->
+                    tile?.let {
+                        key(it.id) {
+                            val tileScale = remember(it.id) { Animatable(.72f) }
+                            val previousValue = remember(it.id) { mutableIntStateOf(it.value) }
+                            LaunchedEffect(it.value) {
+                                if (previousValue.intValue != it.value) {
+                                    tileScale.animateTo(
+                                        1.16f,
+                                        spring(dampingRatio = .42f, stiffness = 520f)
+                                    )
+                                }
+                                tileScale.animateTo(1f, spring(dampingRatio = .68f, stiffness = 600f))
+                                previousValue.intValue = it.value
+                            }
+                            val x by animateDpAsState(
+                                targetValue = (cellSize + gap) * col,
+                                animationSpec = spring(dampingRatio = .82f, stiffness = 720f),
+                                label = "2048-x-${it.id}"
+                            )
+                            val y by animateDpAsState(
+                                targetValue = (cellSize + gap) * row,
+                                animationSpec = spring(dampingRatio = .82f, stiffness = 720f),
+                                label = "2048-y-${it.id}"
+                            )
+                            val tileBackground by animateColorAsState(
+                                targetValue = tileColor(it.value),
+                                animationSpec = tween(150),
+                                label = "2048-color-${it.id}"
+                            )
+                            Box(
+                                Modifier.offset(x = x, y = y)
+                                    .size(cellSize)
+                                    .graphicsLayer {
+                                        scaleX = tileScale.value
+                                        scaleY = tileScale.value
+                                    }
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(tileBackground),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "${it.value}",
+                                    fontSize = when {
+                                        it.value >= 1024 -> 14.sp
+                                        it.value >= 128 -> 18.sp
+                                        else -> 22.sp
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (it.value <= 4) Color.DarkGray else Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = won,
+            enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = .65f)),
+            exit = fadeOut(tween(120)) + scaleOut()
+        ) {
+            Text(tr(language, "you_won"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        }
+        AnimatedVisibility(
+            visible = gameOver,
+            enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = .65f)),
+            exit = fadeOut(tween(120)) + scaleOut()
+        ) {
+            Text(tr(language, "game_over"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+        }
+        TextButton(onClick = ::reset, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text(tr(language, "new_game"))
+        }
+        Text(tr(language, "swipe_2048"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private data class Game2048Tile(val id: Int, val value: Int)
+private data class Move2048Result(
+    val board: List<List<Game2048Tile?>>,
+    val scoreGained: Int,
+    val changed: Boolean
+)
+
+private val game2048TileIds = AtomicInteger()
+
+private fun newBoard(): List<List<Game2048Tile?>> {
+    val empty = List(4) { List<Game2048Tile?>(4) { null } }
+    return spawnTile2048(spawnTile2048(empty))
+}
+
+private fun spawnTile2048(board: List<List<Game2048Tile?>>): List<List<Game2048Tile?>> {
+    val empty = board.indices.flatMap { row ->
+        board[row].indices.filter { col -> board[row][col] == null }.map { col -> row to col }
+    }
+    if (empty.isEmpty()) return board
+    val (row, col) = empty.random()
+    val tile = Game2048Tile(game2048TileIds.getAndIncrement(), if ((0..9).random() == 0) 4 else 2)
+    return board.mapIndexed { rowIndex, values ->
+        if (rowIndex != row) values
+        else values.mapIndexed { colIndex, value -> if (colIndex == col) tile else value }
+    }
+}
+
+private fun move2048(board: List<List<Game2048Tile?>>, direction: Int): Move2048Result {
+    var gained = 0
+    val result = Array(4) { arrayOfNulls<Game2048Tile>(4) }
+    for (line in 0..3) {
+        val coordinates = (0..3).map { step ->
+            when (direction) {
+                0 -> line to step
+                1 -> step to line
+                2 -> 3 - step to line
+                else -> line to 3 - step
+            }
+        }
+        val tiles = coordinates.mapNotNull { (row, col) -> board[row][col] }
+        val merged = mutableListOf<Game2048Tile>()
+        var index = 0
+        while (index < tiles.size) {
+            if (index + 1 < tiles.size && tiles[index].value == tiles[index + 1].value) {
+                val value = tiles[index].value * 2
+                merged += tiles[index].copy(value = value)
+                gained += value
+                index += 2
+            } else {
+                merged += tiles[index]
+                index++
+            }
+        }
+        coordinates.forEachIndexed { index, (row, col) ->
+            result[row][col] = merged.getOrNull(index)
+        }
+    }
+    val nextBoard = result.map { it.toList() }
+    return Move2048Result(nextBoard, gained, nextBoard != board)
+}
+
+private fun has2048Moves(board: List<List<Game2048Tile?>>): Boolean {
+    for (row in 0..3) {
+        for (col in 0..3) {
+            val tile = board[row][col] ?: return true
+            if (col < 3 && tile.value == board[row][col + 1]?.value) return true
+            if (row < 3 && tile.value == board[row + 1][col]?.value) return true
+        }
+    }
+    return false
+}
+
+private fun tileColor(value: Int): Color = when (value) {
+    2 -> Color(0xFFEDE4DA)
+    4 -> Color(0xFFE7D8C4)
+    8 -> Color(0xFFF2A66B)
+    16 -> Color(0xFFF2835C)
+    32 -> Color(0xFFEF684F)
+    64 -> Color(0xFFE94A32)
+    128 -> Color(0xFFE7CC5B)
+    256 -> Color(0xFFE6BF3E)
+    512 -> Color(0xFFE5AD2D)
+    1024 -> Color(0xFFE59B21)
+    else -> Color(0xFF4A443D)
 }
 
 private fun isFreePosition(position: MahjongPosition, alive: Set<MahjongPosition>): Boolean {
