@@ -42,7 +42,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +58,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,6 +79,8 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @Composable
 fun GamesHub(language: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
@@ -348,22 +355,43 @@ private val mahjongLayers = listOf(
 @Composable
 fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedPreferences) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var tiles by remember { mutableStateOf(dealMahjong()) }
     var removed by remember { mutableStateOf(emptySet<Int>()) }
+    var pendingRemovals by remember { mutableStateOf(emptyMap<Int, Set<Int>>()) }
+    val removalJobs = remember { mutableMapOf<Int, Job>() }
+    val removalId = remember { AtomicInteger() }
     var selected by remember { mutableStateOf<Int?>(null) }
     var hint by remember { mutableStateOf(emptySet<Int>()) }
     var moves by remember { mutableStateOf(0) }
     var bestMoves by remember { mutableStateOf(preferences.getInt("bestMahjong", 0)) }
-    val alive = tiles.filterNot { it.id in removed }
-    val alivePositions = alive.map { it.position }.toSet()
+    val selectedScale by animateFloatAsState(
+        targetValue = if (selected != null) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = .72f, stiffness = 520f),
+        label = "mahjong-selected-scale"
+    )
+    val hintScale by animateFloatAsState(
+        targetValue = if (hint.isNotEmpty()) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = .72f, stiffness = 520f),
+        label = "mahjong-hint-scale"
+    )
+    val removingTiles = remember(pendingRemovals) {
+        pendingRemovals.values.flatten().toSet()
+    }
+    val activeRemoved = remember(removed, removingTiles) { removed + removingTiles }
+    val alive = remember(tiles, activeRemoved) { tiles.filterNot { it.id in activeRemoved } }
+    val alivePositions = remember(alive) { alive.map { it.position }.toSet() }
     fun isFree(tile: MahjongTile): Boolean = isFreePosition(tile.position, alivePositions)
-    val freeTiles = alive.filter(::isFree)
-    val canMove = freeTiles.groupBy { it.face }.values.any { it.size > 1 }
+    val freeTiles = remember(alive, alivePositions) { alive.filter { isFreePosition(it.position, alivePositions) } }
+    val canMove = remember(freeTiles) { freeTiles.groupBy { it.face }.values.any { it.size > 1 } }
 
     fun restart() {
+        removalJobs.values.forEach { it.cancel() }
+        removalJobs.clear()
         gameHaptic(context, GameHaptic.LIGHT)
         tiles = dealMahjong()
         removed = emptySet()
+        pendingRemovals = emptyMap()
         selected = null
         hint = emptySet()
         moves = 0
@@ -375,12 +403,17 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
         gameHaptic(context, GameHaptic.LIGHT)
     }
     fun shuffle() {
+        if (pendingRemovals.isNotEmpty()) return
         val rest = alive
-        val faces = rest.map { it.face }.chunked(2).mapNotNull { it.firstOrNull() }.shuffled()
-            .flatMap { listOf(it, it) }
-        var index = 0
-        tiles = tiles.map { tile ->
-            if (tile.id in removed) tile else tile.copy(face = faces.getOrElse(index++) { tile.face })
+        val assignments = buildSolvableMahjongAssignments(rest.map { it.position }.toSet())
+        if (assignments != null) {
+            tiles = tiles.map { tile ->
+                if (tile.id in removed) {
+                    tile
+                } else {
+                    tile.copy(face = assignments.getValue(tile.position))
+                }
+            }
         }
         selected = null
         hint = emptySet()
@@ -400,10 +433,18 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
                 gameHaptic(context, GameHaptic.LIGHT)
             }
             tiles[firstId].face == tile.face -> {
-                removed = removed + firstId + tile.id
+                val pair = setOf(firstId, tile.id)
+                val id = removalId.getAndIncrement()
+                pendingRemovals = pendingRemovals + (id to pair)
                 selected = null
                 moves++
                 gameHaptic(context, GameHaptic.SUCCESS)
+                removalJobs[id] = scope.launch {
+                    delay(180)
+                    removed = removed + pair
+                    pendingRemovals = pendingRemovals - id
+                    removalJobs.remove(id)
+                }
             }
             else -> {
                 selected = tile.id
@@ -419,8 +460,18 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             TextButton(onClick = onBack) { Text("‹  ${tr(language, "games")}") }
+            IconButton(onClick = ::restart) {
+                Icon(
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = tr(language, "new_game")
+                )
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             ScoreCard(tr(language, "tiles"), alive.size.toString())
@@ -431,7 +482,7 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
         }
         BoxWithConstraints(
             Modifier.fillMaxWidth().weight(1f)
-                .pointerInput(tiles, removed) {
+                .pointerInput(Unit) {
                     var dragX = 0f
                     var dragY = 0f
                     detectDragGestures(
@@ -448,9 +499,6 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
                         }
                     )
                 }
-                .pointerInput(tiles, removed) {
-                    detectTapGestures(onDoubleTap = { restart() })
-                }
         ) {
             val tileWidth = minOf((maxWidth - 12.dp) / 8.5f, (maxHeight - 14.dp) / 12.6f, 48.dp)
             val tileHeight = tileWidth * 1.28f
@@ -458,67 +506,94 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
             val originX = (maxWidth - tileWidth * 8) / 2
             val originY = (maxHeight - tileHeight * 10) / 2
             tiles.forEach { tile ->
-                val visible = tile.id !in removed
-                val free = visible && isFree(tile)
-                val isSelected = selected == tile.id
-                val isHinted = tile.id in hint
-                val visibility by animateFloatAsState(
-                    targetValue = if (visible) 1f else 0f,
-                    animationSpec = tween(160),
-                    label = "mahjong-visibility-${tile.id}"
-                )
-                val scale by animateFloatAsState(
-                    targetValue = when {
-                        !visible -> .65f
-                        isSelected -> 1.08f
-                        isHinted -> 1.05f
-                        else -> 1f
-                    },
-                    animationSpec = spring(dampingRatio = .58f, stiffness = 420f),
-                    label = "mahjong-scale-${tile.id}"
-                )
-                Box(
-                    modifier = Modifier
-                        .offset(
-                            x = originX + tileWidth * tile.position.x - depth * .7f * tile.position.z,
-                            y = originY + tileHeight * tile.position.y - depth * 1.1f * tile.position.z
-                        )
-                        .size(tileWidth, tileHeight)
-                        .zIndex(tile.position.z.toFloat() + if (isSelected) 1f else 0f)
-                        .graphicsLayer {
-                            alpha = visibility
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .shadow(3.dp, RoundedCornerShape(7.dp))
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(
-                            when {
-                                !free -> Color(0xFFB7C5BB)
-                                isSelected -> Color(0xFFFFE08A)
-                                else -> Color(0xFFFFF9E8)
+                key(tile.id) {
+                    if (tile.id !in removed) {
+                        val x = originX + tileWidth * tile.position.x - depth * .7f * tile.position.z
+                        val y = originY + tileHeight * tile.position.y - depth * 1.1f * tile.position.z
+                        val isRemoving = tile.id in removingTiles
+                        if (isRemoving) {
+                            MahjongRemovingTile(tile, x, y, tileWidth, tileHeight)
+                        } else {
+                            val free = isFree(tile)
+                            val isSelected = selected == tile.id
+                            val isHinted = tile.id in hint
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = x, y = y)
+                                    .size(tileWidth, tileHeight)
+                                    .zIndex(tile.position.z.toFloat() + if (isSelected) 1f else 0f)
+                                    .graphicsLayer {
+                                        val scale = when {
+                                            isSelected -> selectedScale
+                                            isHinted -> hintScale
+                                            else -> 1f
+                                        }
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(
+                                        when {
+                                            !free -> Color(0xFFB7C5BB)
+                                            isSelected -> Color(0xFFFFE08A)
+                                            else -> Color(0xFFFFF9E8)
+                                        }
+                                    )
+                                    .border(
+                                        if (isHinted) 3.dp else if (isSelected) 2.dp else 1.dp,
+                                        when {
+                                            isHinted -> Color(0xFFFF8C32)
+                                            isSelected -> Color(0xFFE0A800)
+                                            else -> Color(0xFF85A798)
+                                        },
+                                        RoundedCornerShape(7.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    mahjongFaces[tile.face % mahjongFaces.size],
+                                    fontSize = (tileWidth.value * .43f).sp
+                                )
                             }
-                        )
-                        .border(
-                            if (isHinted) 3.dp else if (isSelected) 2.dp else 1.dp,
-                            when {
-                                isHinted -> Color(0xFFFF8C32)
-                                isSelected -> Color(0xFFE0A800)
-                                else -> Color(0xFF85A798)
-                            },
-                            RoundedCornerShape(7.dp)
-                        )
-                        .iosClickable(enabled = free) { tap(tile) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    AnimatedContent(
-                        targetState = tile.face,
-                        transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(100)) },
-                        label = "mahjong-face-${tile.id}"
-                    ) { face ->
-                        Text(mahjongFaces[face % mahjongFaces.size], fontSize = (tileWidth.value * .43f).sp)
+                        }
                     }
                 }
+            }
+            if (alive.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .pointerInput(tiles, activeRemoved, selected, hint) {
+                            detectTapGestures(
+                                onTap = { offset ->
+                                    val tapX = with(density) { offset.x.toDp() }
+                                    val tapY = with(density) { offset.y.toDp() }
+                                    var hit: MahjongTile? = null
+                                    var hitPriority = Int.MIN_VALUE
+                                    for (tile in tiles) {
+                                        if (tile.id in activeRemoved) continue
+                                        if (!isFreePosition(tile.position, alivePositions)) continue
+                                        val x = originX +
+                                            tileWidth * tile.position.x -
+                                            depth * .7f * tile.position.z
+                                        val y = originY +
+                                            tileHeight * tile.position.y -
+                                            depth * 1.1f * tile.position.z
+                                        if (tapX < x || tapX > x + tileWidth ||
+                                            tapY < y || tapY > y + tileHeight
+                                        ) continue
+                                        val priority = tile.position.z +
+                                            if (tile.id == selected) 1 else 0
+                                        if (priority > hitPriority) {
+                                            hitPriority = priority
+                                            hit = tile
+                                        }
+                                    }
+                                    if (hit != null) tap(hit)
+                                }
+                            )
+                        }
+                )
             }
             if (alive.isEmpty()) {
                 Card(Modifier.align(Alignment.Center), shape = RoundedCornerShape(22.dp)) {
@@ -544,6 +619,14 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            TextButton(onClick = ::showHint) { Text(tr(language, "hint")) }
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = ::shuffle) { Text(tr(language, "shuffle_by_swipe")) }
+        }
         if (alive.isNotEmpty() && !canMove) {
             Text(
                 tr(language, "no_moves") + " · " + tr(language, "shuffle_by_swipe"),
@@ -555,6 +638,42 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
     }
 }
 
+@Composable
+private fun MahjongRemovingTile(
+    tile: MahjongTile,
+    x: androidx.compose.ui.unit.Dp,
+    y: androidx.compose.ui.unit.Dp,
+    tileWidth: androidx.compose.ui.unit.Dp,
+    tileHeight: androidx.compose.ui.unit.Dp
+) {
+    val progress = remember(tile.id) { Animatable(0f) }
+    LaunchedEffect(tile.id) {
+        progress.animateTo(1f, animationSpec = tween(180))
+    }
+
+    Box(
+        modifier = Modifier
+            .offset(x = x, y = y)
+            .size(tileWidth, tileHeight)
+            .zIndex(tile.position.z.toFloat())
+            .graphicsLayer {
+                val scale = 1f + progress.value * .18f
+                scaleX = scale
+                scaleY = scale
+                alpha = 1f - progress.value
+            }
+            .clip(RoundedCornerShape(7.dp))
+            .background(Color(0xFFFFF9E8))
+            .border(1.dp, Color(0xFF85A798), RoundedCornerShape(7.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            mahjongFaces[tile.face % mahjongFaces.size],
+            fontSize = (tileWidth.value * .43f).sp
+        )
+    }
+}
+
 private fun dealMahjong(): List<MahjongTile> {
     val positions = mahjongLayers.flatMapIndexed { z, layer ->
         layer.flatMapIndexed { y, row ->
@@ -563,27 +682,56 @@ private fun dealMahjong(): List<MahjongTile> {
             }
         }
     }
-    repeat(80) {
-        val remaining = positions.toMutableSet()
-        val assignments = mutableMapOf<MahjongPosition, Int>()
-        var face = 0
-        while (remaining.isNotEmpty()) {
-            val free = remaining.filter { isFreePosition(it, remaining) }
-            if (free.size < 2) break
-            val pair = free.shuffled().take(2)
-            pair.forEach { position ->
-                assignments[position] = face % mahjongFaces.size
-                remaining.remove(position)
-            }
-            face++
-        }
-        if (remaining.isEmpty()) {
+    repeat(200) {
+        val assignments = buildSolvableMahjongAssignments(positions.toSet())
+        if (assignments != null) {
             return positions.mapIndexed { id, position ->
                 MahjongTile(id, position, assignments.getValue(position))
             }
         }
     }
-    return positions.mapIndexed { id, position -> MahjongTile(id, position, (id / 2) % mahjongFaces.size) }
+
+    val assignments = buildDeterministicMahjongAssignments(positions)
+    return positions.mapIndexed { id, position ->
+        MahjongTile(id, position, assignments.getValue(position))
+    }
+}
+
+private fun buildSolvableMahjongAssignments(
+    positions: Set<MahjongPosition>
+): Map<MahjongPosition, Int>? {
+    val remaining = positions.toMutableSet()
+    val assignments = mutableMapOf<MahjongPosition, Int>()
+    var face = 0
+
+    while (remaining.isNotEmpty()) {
+        val free = remaining.filter { isFreePosition(it, remaining) }
+        if (free.size < 2) return null
+
+        val pair = free.shuffled().take(2)
+        pair.forEach { position ->
+            assignments[position] = face % mahjongFaces.size
+            remaining.remove(position)
+        }
+        face++
+    }
+    return assignments
+}
+
+private fun buildDeterministicMahjongAssignments(
+    positions: List<MahjongPosition>
+): Map<MahjongPosition, Int> {
+    val shuffledPositions = positions.toMutableList()
+    shuffledPositions.shuffle()
+    val assignments = mutableMapOf<MahjongPosition, Int>()
+    var face = 0
+    shuffledPositions.chunked(2).forEach { pair ->
+        pair.forEach { position ->
+            assignments[position] = face % mahjongFaces.size
+        }
+        face++
+    }
+    return assignments
 }
 
 @Composable

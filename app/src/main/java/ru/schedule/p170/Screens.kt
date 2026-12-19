@@ -1,5 +1,6 @@
 package ru.schedule.p170
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -444,6 +446,16 @@ private fun SettingsDetailScreen(
     onLanguage: (String) -> Unit,
     onAppearance: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    val packageInfo = remember(context) {
+        context.packageManager.getPackageInfo(context.packageName, 0)
+    }
+    val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        packageInfo.longVersionCode
+    } else {
+        @Suppress("DEPRECATION")
+        packageInfo.versionCode.toLong()
+    }
     val title = when (section) {
         "language" -> tr(language, "language")
         "appearance" -> tr(language, "appearance")
@@ -475,8 +487,14 @@ private fun SettingsDetailScreen(
             }
             else -> SettingsCard(tr(language, "about")) {
                 Text("Schedule", Modifier.padding(12.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("${tr(language, "version")}: 1.0", Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                Text("${tr(language, "build")}: 1", Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                Text(
+                    "${tr(language, "version")}: ${packageInfo.versionName ?: "—"}",
+                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                Text(
+                    "${tr(language, "build")}: $versionCode",
+                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
                 Text(tr(language, "about_text"), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

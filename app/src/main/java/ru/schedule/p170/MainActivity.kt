@@ -32,6 +32,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,6 +88,9 @@ private fun ScheduleApp() {
     var scheduleError by remember { mutableStateOf<String?>(null) }
     var serverNote by remember { mutableStateOf<String?>(null) }
     var maintenance by remember { mutableStateOf<Maintenance?>(null) }
+    var availableUpdate by remember { mutableStateOf<AppRelease?>(null) }
+    var updateDownloading by remember { mutableStateOf(false) }
+    var updateError by remember { mutableStateOf<String?>(null) }
     var weekStart by rememberSaveable { mutableStateOf(LocalDate.now().with(DayOfWeek.MONDAY)) }
     var selectedDate by rememberSaveable { mutableStateOf(LocalDate.now()) }
     val scope = rememberCoroutineScope()
@@ -129,6 +133,7 @@ private fun ScheduleApp() {
         loadSchedule(monday, 28)
         initialLoadComplete.value = true
         runCatching { ScheduleApi.maintenance() }.onSuccess { maintenance = it }
+        runCatching { AppUpdater.check(context) }.onSuccess { availableUpdate = it }
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -147,6 +152,56 @@ private fun ScheduleApp() {
     LaunchedEffect(appearance) { preferences.edit().putString("appearance", appearance).apply() }
 
     ScheduleTheme(dark) {
+        availableUpdate?.let { release ->
+            AlertDialog(
+                onDismissRequest = {
+                    if (!updateDownloading) availableUpdate = null
+                },
+                title = { Text(tr(language, "update_available") + " ${release.version}") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (updateDownloading) tr(language, "downloading_update")
+                            else release.notes.ifBlank { tr(language, "update_message") }
+                        )
+                        updateError?.let { Text(it) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !updateDownloading,
+                        onClick = {
+                            updateError = null
+                            if (release.apkUrl == null) {
+                                AppUpdater.openRelease(context, release)
+                            } else {
+                                updateDownloading = true
+                                scope.launch {
+                                    try {
+                                        val apk = AppUpdater.download(context, release)
+                                        AppUpdater.install(context, apk)
+                                    } catch (error: Exception) {
+                                        updateError = tr(language, "update_error")
+                                    } finally {
+                                        updateDownloading = false
+                                    }
+                                }
+                            }
+                        }
+                    ) {
+                        Text(tr(language, "download_update"))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !updateDownloading,
+                        onClick = { availableUpdate = null }
+                    ) {
+                        Text(tr(language, "later"))
+                    }
+                }
+            )
+        }
         Scaffold(
             bottomBar = {
                 if (gameScreen == null) {

@@ -72,11 +72,17 @@ private val translations = mapOf(
     "swipe_to_start" to ("Проведи пальцем, чтобы начать" to "Swipe to start"),
     "swipe_game_control" to ("Свайп — движение · двойное касание — заново" to "Swipe to move · double tap to restart"),
     "swipe_2048" to ("Свайпай, чтобы двигать плитки · двойное касание — заново" to "Swipe to move tiles · double tap to restart"),
-    "mahjong_gestures" to ("Коснись пары · вверх — подсказка · вниз — перемешать · двойное касание — заново" to "Tap a pair · swipe up for hint · down to shuffle · double tap to restart"),
+    "mahjong_gestures" to ("Коснись пары · вверх — подсказка · вниз — перемешать · кнопка сверху — заново" to "Tap a pair · swipe up for hint · down to shuffle · top button to restart"),
     "shuffle_by_swipe" to ("Свайпни вниз, чтобы перемешать" to "Swipe down to shuffle"),
     "about_text" to ("Приложение помогает просматривать расписание занятий и делиться учебными конспектами." to "View your class schedule and share study notes in one place."),
     "version" to ("Версия" to "Version"),
-    "build" to ("Сборка" to "Build")
+    "build" to ("Сборка" to "Build"),
+    "update_available" to ("Доступно обновление" to "Update available"),
+    "update_message" to ("Новая версия приложения готова к установке." to "A new app version is ready to install."),
+    "download_update" to ("Скачать и установить" to "Download and install"),
+    "later" to ("Позже" to "Later"),
+    "downloading_update" to ("Скачивание обновления…" to "Downloading update…"),
+    "update_error" to ("Не удалось скачать обновление." to "Could not download the update.")
 )
 
 fun tr(language: String, key: String): String {
