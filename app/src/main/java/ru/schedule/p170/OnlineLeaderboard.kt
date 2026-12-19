@@ -14,7 +14,7 @@ data class LeaderboardEntry(
 )
 
 object OnlineLeaderboard {
-    private val supportedGames = setOf("2048", "snake", "mahjong")
+    private val supportedGames = setOf("2048", "snake", "mahjong", "tetris")
 
     fun isConfigured(context: Context): Boolean =
         FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }

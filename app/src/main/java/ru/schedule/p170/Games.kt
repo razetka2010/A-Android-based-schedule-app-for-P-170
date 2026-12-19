@@ -116,6 +116,12 @@ fun GamesHub(language: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
             }
         }
         item {
+            GameMenuCard("🧱", tr(language, "tetris"), tr(language, "tetris_subtitle"), Color(0xFF4169C1)) {
+                gameHaptic(context, GameHaptic.LIGHT)
+                onSelect("tetris")
+            }
+        }
+        item {
             GameMenuCard(
                 "🏆",
                 tr(language, "leaderboard"),
@@ -423,6 +429,321 @@ private fun randomFood(snake: List<SnakeCell>): SnakeCell {
     val available = (0 until 16).flatMap { y -> (0 until 16).map { x -> SnakeCell(x, y) } }
         .filterNot(snake::contains)
     return available.randomOrNull() ?: snake.first()
+}
+
+private const val TETRIS_COLUMNS = 10
+private const val TETRIS_ROWS = 20
+
+private data class TetrisCell(val x: Int, val y: Int)
+private data class TetrisPiece(val type: Int, val rotation: Int = 0, val x: Int = 3, val y: Int = 0)
+private data class TetrisState(
+    val board: List<List<Int?>>,
+    val piece: TetrisPiece,
+    val nextType: Int,
+    val score: Int = 0,
+    val lines: Int = 0,
+    val gameOver: Boolean = false
+)
+
+private enum class TetrisAction { LEFT, RIGHT, DOWN, ROTATE, DROP, TICK }
+
+private val tetrisShapes = listOf(
+    listOf(TetrisCell(0, 1), TetrisCell(1, 1), TetrisCell(2, 1), TetrisCell(3, 1)),
+    listOf(TetrisCell(0, 0), TetrisCell(0, 1), TetrisCell(1, 1), TetrisCell(2, 1)),
+    listOf(TetrisCell(2, 0), TetrisCell(0, 1), TetrisCell(1, 1), TetrisCell(2, 1)),
+    listOf(TetrisCell(1, 0), TetrisCell(2, 0), TetrisCell(1, 1), TetrisCell(2, 1)),
+    listOf(TetrisCell(1, 0), TetrisCell(2, 0), TetrisCell(0, 1), TetrisCell(1, 1)),
+    listOf(TetrisCell(1, 0), TetrisCell(0, 1), TetrisCell(1, 1), TetrisCell(2, 1)),
+    listOf(TetrisCell(0, 0), TetrisCell(1, 0), TetrisCell(1, 1), TetrisCell(2, 1))
+)
+
+private val tetrisColors = listOf(
+    Color(0xFF48D7E8),
+    Color(0xFF5276F5),
+    Color(0xFFFF9E42),
+    Color(0xFFFFD84D),
+    Color(0xFF55D889),
+    Color(0xFFB36BEB),
+    Color(0xFFEF5C78)
+)
+
+private fun newTetrisState(): TetrisState {
+    val type = (0 until tetrisShapes.size).random()
+    return TetrisState(
+        board = List(TETRIS_ROWS) { List<Int?>(TETRIS_COLUMNS) { null } },
+        piece = TetrisPiece(type),
+        nextType = (0 until tetrisShapes.size).random()
+    )
+}
+
+private fun tetrisCells(piece: TetrisPiece): List<TetrisCell> {
+    var cells = tetrisShapes[piece.type]
+    if (piece.type != 3) {
+        repeat(piece.rotation % 4) {
+            cells = cells.map { TetrisCell(3 - it.y, it.x) }
+        }
+    }
+    return cells
+}
+
+private fun canPlaceTetrisPiece(board: List<List<Int?>>, piece: TetrisPiece): Boolean =
+    tetrisCells(piece).all { cell ->
+        val x = piece.x + cell.x
+        val y = piece.y + cell.y
+        x in 0 until TETRIS_COLUMNS &&
+            y in 0 until TETRIS_ROWS &&
+            board[y][x] == null
+    }
+
+private fun dropTetrisPiece(state: TetrisState, piece: TetrisPiece, dropPoints: Int): TetrisState {
+    val rows = state.board.map { it.toMutableList() }
+    tetrisCells(piece).forEach { cell ->
+        val x = piece.x + cell.x
+        val y = piece.y + cell.y
+        if (x in 0 until TETRIS_COLUMNS && y in 0 until TETRIS_ROWS) {
+            rows[y][x] = piece.type
+        }
+    }
+    val clearedRows = rows.count { row -> row.all { it != null } }
+    val remainingRows = rows.filterNot { row -> row.all { it != null } }
+    val nextBoard = List(clearedRows) { MutableList<Int?>(TETRIS_COLUMNS) { null } } + remainingRows
+    val linePoints = listOf(0, 100, 300, 500, 800).getOrElse(clearedRows) { 800 }
+    val nextPiece = TetrisPiece(state.nextType)
+    val nextState = state.copy(
+        board = nextBoard,
+        piece = nextPiece,
+        nextType = (0 until tetrisShapes.size).random(),
+        score = state.score + dropPoints + linePoints,
+        lines = state.lines + clearedRows
+    )
+    return if (canPlaceTetrisPiece(nextBoard, nextPiece)) nextState
+    else nextState.copy(gameOver = true)
+}
+
+private fun moveTetris(state: TetrisState, action: TetrisAction): TetrisState {
+    if (state.gameOver) return state
+    return when (action) {
+        TetrisAction.LEFT, TetrisAction.RIGHT -> {
+            val shift = if (action == TetrisAction.LEFT) -1 else 1
+            val moved = state.piece.copy(x = state.piece.x + shift)
+            if (canPlaceTetrisPiece(state.board, moved)) state.copy(piece = moved) else state
+        }
+        TetrisAction.ROTATE -> {
+            if (state.piece.type == 3) return state
+            val rotated = state.piece.copy(rotation = (state.piece.rotation + 1) % 4)
+            listOf(0, -1, 1, -2, 2)
+                .asSequence()
+                .map { rotated.copy(x = rotated.x + it) }
+                .firstOrNull { canPlaceTetrisPiece(state.board, it) }
+                ?.let { state.copy(piece = it) }
+                ?: state
+        }
+        TetrisAction.DOWN, TetrisAction.TICK -> {
+            val moved = state.piece.copy(y = state.piece.y + 1)
+            if (canPlaceTetrisPiece(state.board, moved)) {
+                state.copy(
+                    piece = moved,
+                    score = state.score + if (action == TetrisAction.DOWN) 1 else 0
+                )
+            } else {
+                dropTetrisPiece(state, state.piece, 0)
+            }
+        }
+        TetrisAction.DROP -> {
+            var dropped = state.piece
+            var distance = 0
+            while (canPlaceTetrisPiece(state.board, dropped.copy(y = dropped.y + 1))) {
+                dropped = dropped.copy(y = dropped.y + 1)
+                distance++
+            }
+            dropTetrisPiece(state, dropped, distance * 2)
+        }
+    }
+}
+
+private fun tetrisGhostPiece(state: TetrisState): TetrisPiece {
+    var ghost = state.piece
+    while (canPlaceTetrisPiece(state.board, ghost.copy(y = ghost.y + 1))) {
+        ghost = ghost.copy(y = ghost.y + 1)
+    }
+    return ghost
+}
+
+@Composable
+fun TetrisGameScreen(
+    language: String,
+    onBack: () -> Unit,
+    preferences: SharedPreferences
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var game by remember { mutableStateOf(newTetrisState()) }
+    var best by remember { mutableIntStateOf(preferences.getInt("bestTetris", 0)) }
+
+    fun perform(action: TetrisAction) {
+        game = moveTetris(game, action)
+    }
+
+    val latestAction by rememberUpdatedState<(TetrisAction) -> Unit> { action -> perform(action) }
+
+    fun restart() {
+        game = newTetrisState()
+        gameHaptic(context, GameHaptic.LIGHT)
+    }
+
+    LaunchedEffect(game.gameOver, game.lines) {
+        while (!game.gameOver) {
+            val interval = (650 - (game.lines / 10) * 70).coerceAtLeast(130)
+            delay(interval.toLong())
+            latestAction(TetrisAction.TICK)
+        }
+    }
+    LaunchedEffect(game.score) {
+        if (game.score > best) {
+            best = game.score
+            preferences.edit().putInt("bestTetris", best).apply()
+            val nickname = preferences.getString("leaderboardNickname", "").orEmpty()
+            if (nickname.isNotBlank() && OnlineLeaderboard.isConfigured(context)) {
+                scope.launch {
+                    try {
+                        OnlineLeaderboard.submitRecord(context, "tetris", nickname, game.score.toLong())
+                    } catch (error: Exception) {
+                        Log.w("Leaderboard", "Could not submit Tetris record", error)
+                    }
+                }
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            TextButton(onClick = onBack) { Text("‹  ${tr(language, "games")}") }
+            Text(tr(language, "tetris"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            IconButton(onClick = ::restart) {
+                Icon(Icons.Outlined.Refresh, contentDescription = tr(language, "new_game"))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            ScoreCard(tr(language, "score"), game.score.toString())
+            Spacer(Modifier.width(10.dp))
+            ScoreCard(tr(language, "best"), best.toString())
+            Spacer(Modifier.width(10.dp))
+            ScoreCard(tr(language, "tetris_lines"), game.lines.toString())
+        }
+        val ghost = remember(game.board, game.piece) { tetrisGhostPiece(game) }
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().weight(1f)
+                .pointerInput(Unit) {
+                    var dragX = 0f
+                    var dragY = 0f
+                    detectDragGestures(
+                        onDragStart = { dragX = 0f; dragY = 0f },
+                        onDragEnd = {
+                            when {
+                                kotlin.math.abs(dragX) > kotlin.math.abs(dragY) -> {
+                                    val steps = (kotlin.math.abs(dragX) / (size.width / 10f))
+                                        .toInt().coerceIn(1, 4)
+                                    repeat(steps) {
+                                        latestAction(if (dragX > 0) TetrisAction.RIGHT else TetrisAction.LEFT)
+                                    }
+                                }
+                                dragY > 0 -> latestAction(TetrisAction.DOWN)
+                                else -> latestAction(TetrisAction.ROTATE)
+                            }
+                        },
+                        onDrag = { change, amount ->
+                            dragX += amount.x
+                            dragY += amount.y
+                            change.consume()
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { latestAction(TetrisAction.ROTATE) })
+                }
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val cellSize = minOf(size.width / TETRIS_COLUMNS, size.height / TETRIS_ROWS)
+                val boardWidth = cellSize * TETRIS_COLUMNS
+                val boardHeight = cellSize * TETRIS_ROWS
+                val left = (size.width - boardWidth) / 2
+                val top = (size.height - boardHeight) / 2
+                drawRoundRect(
+                    color = Color(0xFF101A2D),
+                    topLeft = Offset(left, top),
+                    size = Size(boardWidth, boardHeight),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cellSize * .2f)
+                )
+                fun drawPieceCell(x: Int, y: Int, color: Color) {
+                    val inset = cellSize * .07f
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(left + x * cellSize + inset, top + y * cellSize + inset),
+                        size = Size(cellSize - inset * 2, cellSize - inset * 2),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(cellSize * .16f)
+                    )
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = .22f),
+                        topLeft = Offset(left + x * cellSize + inset * 1.5f, top + y * cellSize + inset * 1.5f),
+                        size = Size(cellSize - inset * 3, cellSize * .12f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(cellSize * .08f)
+                    )
+                }
+                for (y in 0 until TETRIS_ROWS) {
+                    for (x in 0 until TETRIS_COLUMNS) {
+                        game.board[y][x]?.let { drawPieceCell(x, y, tetrisColors[it]) }
+                    }
+                }
+                if (!game.gameOver) {
+                    tetrisCells(ghost).forEach { cell ->
+                        drawPieceCell(ghost.x + cell.x, ghost.y + cell.y, tetrisColors[ghost.type].copy(alpha = .22f))
+                    }
+                    tetrisCells(game.piece).forEach { cell ->
+                        drawPieceCell(game.piece.x + cell.x, game.piece.y + cell.y, tetrisColors[game.piece.type])
+                    }
+                }
+                for (column in 0..TETRIS_COLUMNS) {
+                    val x = left + column * cellSize
+                    drawLine(Color.White.copy(alpha = .07f), Offset(x, top), Offset(x, top + boardHeight), cellSize * .025f)
+                }
+                for (row in 0..TETRIS_ROWS) {
+                    val y = top + row * cellSize
+                    drawLine(Color.White.copy(alpha = .07f), Offset(left, y), Offset(left + boardWidth, y), cellSize * .025f)
+                }
+            }
+            if (game.gameOver) {
+                Card(
+                    Modifier.align(Alignment.Center),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(
+                        Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(tr(language, "game_over"), fontWeight = FontWeight.Bold)
+                        Text("${tr(language, "score")}: ${game.score}")
+                        TextButton(onClick = ::restart) { Text(tr(language, "new_game")) }
+                    }
+                }
+            }
+        }
+        Text(tr(language, "tetris_controls"), Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton(onClick = { perform(TetrisAction.LEFT) }) { Text("←") }
+            TextButton(onClick = { perform(TetrisAction.ROTATE) }) { Text("↻") }
+            TextButton(onClick = { perform(TetrisAction.DOWN) }) { Text("↓") }
+            TextButton(onClick = { perform(TetrisAction.RIGHT) }) { Text("→") }
+            TextButton(onClick = { perform(TetrisAction.DROP) }) { Text("⇓") }
+        }
+    }
 }
 
 private data class MahjongPosition(val x: Int, val y: Int, val z: Int)

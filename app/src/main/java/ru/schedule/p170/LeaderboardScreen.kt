@@ -61,6 +61,7 @@ fun LeaderboardScreen(
                 if (nickname.isNotBlank()) {
                     val localScore = when (game) {
                         "snake" -> preferences.getInt("bestSnake", 0)
+                        "tetris" -> preferences.getInt("bestTetris", 0)
                         "mahjong" -> preferences.getInt("mahjongWins", 0)
                         else -> preferences.getInt("best2048", 0)
                     }
@@ -100,11 +101,12 @@ fun LeaderboardScreen(
             Text("${tr(language, "nickname")}: ${nickname.ifBlank { "—" }} · ${tr(language, "edit")}")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("2048", "snake", "mahjong").forEach { option ->
+            listOf("2048", "snake", "tetris", "mahjong").forEach { option ->
                 TextButton(onClick = { game = option }) {
                     Text(
                         text = when (option) {
                             "snake" -> tr(language, "snake")
+                            "tetris" -> tr(language, "tetris")
                             "mahjong" -> tr(language, "mahjong")
                             else -> "2048"
                         },

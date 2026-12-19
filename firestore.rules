@@ -4,7 +4,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /leaderboards/{game}/scores/{uid} {
       function validGame() {
-        return game in ['2048', 'snake', 'mahjong'];
+        return game in ['2048', 'snake', 'mahjong', 'tetris'];
       }
 
       function validRecord() {
