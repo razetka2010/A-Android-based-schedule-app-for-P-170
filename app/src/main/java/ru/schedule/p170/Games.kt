@@ -419,6 +419,8 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
         hint = emptySet()
         gameHaptic(context, GameHaptic.LIGHT)
     }
+    val latestShowHint = rememberUpdatedState { showHint() }
+    val latestShuffle = rememberUpdatedState { shuffle() }
     fun tap(tile: MahjongTile) {
         if (!isFree(tile)) return
         hint = emptySet()
@@ -486,10 +488,17 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
                     var dragX = 0f
                     var dragY = 0f
                     detectDragGestures(
-                        onDragStart = { dragX = 0f; dragY = 0f },
+                        onDragStart = {
+                            dragX = 0f
+                            dragY = 0f
+                        },
                         onDragEnd = {
-                            if (kotlin.math.abs(dragY) > kotlin.math.abs(dragX)) {
-                                if (dragY < 0) showHint() else shuffle()
+                            val threshold = 48.dp.toPx()
+                            if (kotlin.math.abs(dragY) >= threshold &&
+                                kotlin.math.abs(dragY) > kotlin.math.abs(dragX)
+                            ) {
+                                if (dragY < 0) latestShowHint.value()
+                                else latestShuffle.value()
                             }
                         },
                         onDrag = { change, amount ->
@@ -625,11 +634,11 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
         ) {
             TextButton(onClick = ::showHint) { Text(tr(language, "hint")) }
             Spacer(Modifier.width(8.dp))
-            TextButton(onClick = ::shuffle) { Text(tr(language, "shuffle_by_swipe")) }
+            TextButton(onClick = ::shuffle) { Text(tr(language, "shuffle")) }
         }
         if (alive.isNotEmpty() && !canMove) {
             Text(
-                tr(language, "no_moves") + " · " + tr(language, "shuffle_by_swipe"),
+                tr(language, "no_moves") + " · " + tr(language, "shuffle"),
                 Modifier.fillMaxWidth().padding(8.dp),
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
