@@ -1,6 +1,7 @@
 package ru.schedule.p170
 
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -114,6 +115,17 @@ fun GamesHub(language: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
                 onSelect("snake")
             }
         }
+        item {
+            GameMenuCard(
+                "🏆",
+                tr(language, "leaderboard"),
+                if (language == "ru") "Рекорды игроков во всех играх" else "Player records across all games",
+                Color(0xFF7857B5)
+            ) {
+                gameHaptic(context, GameHaptic.LIGHT)
+                onSelect("leaderboard")
+            }
+        }
     }
 }
 
@@ -162,18 +174,23 @@ private enum class SnakeDirection {
 @Composable
 fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPreferences) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var snake by remember { mutableStateOf(listOf(SnakeCell(5, 8), SnakeCell(4, 8), SnakeCell(3, 8))) }
     var food by remember { mutableStateOf(SnakeCell(10, 8)) }
     var direction by remember { mutableStateOf(SnakeDirection.RIGHT) }
+    var queuedDirections by remember { mutableStateOf(emptyList<SnakeDirection>()) }
     var score by remember { mutableStateOf(0) }
     var best by remember { mutableStateOf(preferences.getInt("bestSnake", 0)) }
     var running by remember { mutableStateOf(false) }
     var gameOver by remember { mutableStateOf(false) }
-    val latestDirection by rememberUpdatedState(direction)
+    val latestDirection by rememberUpdatedState(queuedDirections.lastOrNull() ?: direction)
     val latestTurn by rememberUpdatedState<(SnakeDirection) -> Unit> { next ->
-        if (!gameOver && next != direction.opposite()) {
+        val plannedDirection = queuedDirections.lastOrNull() ?: direction
+        if (!gameOver && queuedDirections.size < 2 &&
+            next != plannedDirection && next != plannedDirection.opposite()
+        ) {
             gameHaptic(context, GameHaptic.LIGHT)
-            direction = next
+            queuedDirections = queuedDirections + next
             running = true
         }
     }
@@ -182,6 +199,7 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
         snake = listOf(SnakeCell(5, 8), SnakeCell(4, 8), SnakeCell(3, 8))
         food = SnakeCell(10, 8)
         direction = SnakeDirection.RIGHT
+        queuedDirections = emptyList()
         score = 0
         running = false
         gameOver = false
@@ -191,7 +209,10 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
         while (running && !gameOver) {
             delay((150 - (score / 3) * 6).coerceAtLeast(70).toLong())
             val head = snake.first()
-            val next = when (direction) {
+            val stepDirection = queuedDirections.firstOrNull() ?: direction
+            if (queuedDirections.isNotEmpty()) queuedDirections = queuedDirections.drop(1)
+            direction = stepDirection
+            val next = when (stepDirection) {
                 SnakeDirection.UP -> SnakeCell(head.x, head.y - 1)
                 SnakeDirection.DOWN -> SnakeCell(head.x, head.y + 1)
                 SnakeDirection.LEFT -> SnakeCell(head.x - 1, head.y)
@@ -217,6 +238,16 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
         if (score > best) {
             best = score
             preferences.edit().putInt("bestSnake", best).apply()
+            val nickname = preferences.getString("leaderboardNickname", "").orEmpty()
+            if (nickname.isNotBlank() && OnlineLeaderboard.isConfigured(context)) {
+                scope.launch {
+                    try {
+                        OnlineLeaderboard.submitRecord(context, "snake", nickname, score.toLong())
+                    } catch (error: Exception) {
+                        Log.w("Leaderboard", "Could not submit Snake record", error)
+                    }
+                }
+            }
         }
     }
     val animatedSnake = snake.mapIndexed { index, cell ->
@@ -284,25 +315,82 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
                 }
         ) {
             val cellSize = size.width / 16
-            for (y in 0 until 16) for (x in 0 until 16) {
-                drawRect(
-                    color = if ((x + y) % 2 == 0) Color(0xFF17382F) else Color(0xFF1D4438),
-                    topLeft = Offset(x * cellSize, y * cellSize),
-                    size = Size(cellSize, cellSize)
+            drawRect(color = Color(0xFF142B25), size = size)
+            for (line in 1 until 16) {
+                val position = line * cellSize
+                drawLine(
+                    color = Color(0xFF1D3A31),
+                    start = Offset(position, 0f),
+                    end = Offset(position, size.height),
+                    strokeWidth = cellSize * .025f
+                )
+                drawLine(
+                    color = Color(0xFF1D3A31),
+                    start = Offset(0f, position),
+                    end = Offset(size.width, position),
+                    strokeWidth = cellSize * .025f
                 )
             }
+            val foodCenter = Offset((food.x + .5f) * cellSize, (food.y + .5f) * cellSize)
             drawCircle(
-                color = Color(0xFFF0444F),
-                radius = cellSize * .34f * foodPulse,
-                center = Offset((food.x + .5f) * cellSize, (food.y + .5f) * cellSize)
+                color = Color(0xFFE84E5B),
+                radius = cellSize * .31f * foodPulse,
+                center = foodCenter
+            )
+            drawCircle(
+                color = Color(0xFFFFA0A3),
+                radius = cellSize * .07f,
+                center = Offset(foodCenter.x - cellSize * .09f, foodCenter.y - cellSize * .1f)
+            )
+            drawOval(
+                color = Color(0xFF9BDD71),
+                topLeft = Offset(foodCenter.x + cellSize * .02f, foodCenter.y - cellSize * .42f),
+                size = Size(cellSize * .22f, cellSize * .12f)
             )
             animatedSnake.forEachIndexed { index, cell ->
+                val inset = if (index == 0) cellSize * .055f else cellSize * .08f
+                val segmentSize = cellSize - inset * 2
                 drawRoundRect(
-                    color = if (index == 0) Color(0xFF8BE887) else Color(0xFF42C66B),
-                    topLeft = Offset(cell.x * cellSize + 1f, cell.y * cellSize + 1f),
-                    size = Size(cellSize - 2f, cellSize - 2f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cellSize * .28f)
+                    color = if (index == 0) Color(0xFF8CEB9B)
+                    else if (index % 2 == 0) Color(0xFF43C879) else Color(0xFF36B96D),
+                    topLeft = Offset(cell.x * cellSize + inset, cell.y * cellSize + inset),
+                    size = Size(segmentSize, segmentSize),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cellSize * .43f)
                 )
+            }
+            animatedSnake.firstOrNull()?.let { head ->
+                val plannedDirection = queuedDirections.firstOrNull() ?: direction
+                val eyeCenters = when (plannedDirection) {
+                    SnakeDirection.RIGHT -> listOf(
+                        Offset((head.x + .66f) * cellSize, (head.y + .31f) * cellSize),
+                        Offset((head.x + .66f) * cellSize, (head.y + .69f) * cellSize)
+                    )
+                    SnakeDirection.LEFT -> listOf(
+                        Offset((head.x + .34f) * cellSize, (head.y + .31f) * cellSize),
+                        Offset((head.x + .34f) * cellSize, (head.y + .69f) * cellSize)
+                    )
+                    SnakeDirection.UP -> listOf(
+                        Offset((head.x + .31f) * cellSize, (head.y + .34f) * cellSize),
+                        Offset((head.x + .69f) * cellSize, (head.y + .34f) * cellSize)
+                    )
+                    SnakeDirection.DOWN -> listOf(
+                        Offset((head.x + .31f) * cellSize, (head.y + .66f) * cellSize),
+                        Offset((head.x + .69f) * cellSize, (head.y + .66f) * cellSize)
+                    )
+                }
+                eyeCenters.forEach { eye ->
+                    drawCircle(Color.White, radius = cellSize * .075f, center = eye)
+                    drawCircle(
+                        Color(0xFF16352A),
+                        radius = cellSize * .035f,
+                        center = Offset(
+                            eye.x + if (plannedDirection == SnakeDirection.RIGHT) cellSize * .025f
+                            else if (plannedDirection == SnakeDirection.LEFT) -cellSize * .025f else 0f,
+                            eye.y + if (plannedDirection == SnakeDirection.DOWN) cellSize * .025f
+                            else if (plannedDirection == SnakeDirection.UP) -cellSize * .025f else 0f
+                        )
+                    )
+                }
             }
         }
         Text(tr(language, "swipe_game_control"), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -365,6 +453,7 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
     var hint by remember { mutableStateOf(emptySet<Int>()) }
     var moves by remember { mutableStateOf(0) }
     var bestMoves by remember { mutableStateOf(preferences.getInt("bestMahjong", 0)) }
+    var winRecorded by remember { mutableStateOf(false) }
     val selectedScale by animateFloatAsState(
         targetValue = if (selected != null) 1.08f else 1f,
         animationSpec = spring(dampingRatio = .72f, stiffness = 520f),
@@ -395,6 +484,7 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
         selected = null
         hint = emptySet()
         moves = 0
+        winRecorded = false
     }
     fun showHint() {
         val pair = freeTiles.groupBy { it.face }.values.firstOrNull { it.size > 1 }
@@ -455,9 +545,31 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
         }
     }
     LaunchedEffect(alive.size, moves) {
-        if (alive.isEmpty() && (bestMoves == 0 || moves < bestMoves)) {
-            bestMoves = moves
-            preferences.edit().putInt("bestMahjong", moves).apply()
+        if (alive.isEmpty() && moves > 0) {
+            if (!winRecorded) {
+                winRecorded = true
+                val wins = preferences.getInt("mahjongWins", 0) + 1
+                preferences.edit().putInt("mahjongWins", wins).apply()
+                val nickname = preferences.getString("leaderboardNickname", "").orEmpty()
+                if (nickname.isNotBlank() && OnlineLeaderboard.isConfigured(context)) {
+                    scope.launch {
+                        try {
+                            OnlineLeaderboard.submitRecord(
+                                context,
+                                "mahjong",
+                                nickname,
+                                wins.toLong()
+                            )
+                        } catch (error: Exception) {
+                            Log.w("Leaderboard", "Could not submit Mahjong record", error)
+                        }
+                    }
+                }
+            }
+            if (bestMoves == 0 || moves < bestMoves) {
+                bestMoves = moves
+                preferences.edit().putInt("bestMahjong", moves).apply()
+            }
         }
     }
 
@@ -750,6 +862,7 @@ fun Game2048Screen(
     preferences: SharedPreferences
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var board by remember { mutableStateOf(newBoard()) }
     var score by remember { mutableStateOf(0) }
     var best by remember { mutableStateOf(preferences.getInt("best2048", 0)) }
@@ -774,6 +887,16 @@ fun Game2048Screen(
         if (score > best) {
             best = score
             preferences.edit().putInt("best2048", best).apply()
+            val nickname = preferences.getString("leaderboardNickname", "").orEmpty()
+            if (nickname.isNotBlank() && OnlineLeaderboard.isConfigured(context)) {
+                scope.launch {
+                    try {
+                        OnlineLeaderboard.submitRecord(context, "2048", nickname, score.toLong())
+                    } catch (error: Exception) {
+                        Log.w("Leaderboard", "Could not submit 2048 record", error)
+                    }
+                }
+            }
         }
         val reachedGoal = !won && nextBoard.any { row -> row.any { it?.value == 2048 } }
         if (reachedGoal) won = true
@@ -787,6 +910,9 @@ fun Game2048Screen(
                 if (reachedGoal || result.scoreGained > 0) GameHaptic.SUCCESS else GameHaptic.LIGHT
             )
         }
+    }
+    val latestMove by rememberUpdatedState<(Int) -> Unit> { direction ->
+        move(direction)
     }
 
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -809,7 +935,7 @@ fun Game2048Screen(
                         onDragStart = { dragX = 0f; dragY = 0f },
                         onDragEnd = {
                             if (kotlin.math.abs(dragX) + kotlin.math.abs(dragY) >= 20f) {
-                                move(
+                                latestMove(
                                     when {
                                         kotlin.math.abs(dragX) > kotlin.math.abs(dragY) ->
                                             if (dragX > 0) 3 else 0

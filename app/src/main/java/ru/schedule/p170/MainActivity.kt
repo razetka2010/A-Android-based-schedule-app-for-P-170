@@ -225,6 +225,11 @@ private fun ScheduleApp() {
                         onBack = { gameScreen = null },
                         onSelect = { gameScreen = it }
                     )
+                    "leaderboard" -> LeaderboardScreen(
+                        language = language,
+                        onBack = { gameScreen = "menu" },
+                        preferences = preferences
+                    )
                     "2048" -> Game2048Screen(language, { gameScreen = "menu" }, preferences)
                     "snake" -> SnakeGameScreen(language, { gameScreen = "menu" }, preferences)
                     "mahjong" -> MahjongGameScreen(language, { gameScreen = "menu" }, preferences)

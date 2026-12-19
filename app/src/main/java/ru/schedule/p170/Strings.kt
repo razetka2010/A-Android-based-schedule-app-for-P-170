@@ -82,7 +82,16 @@ private val translations = mapOf(
     "download_update" to ("Скачать и установить" to "Download and install"),
     "later" to ("Позже" to "Later"),
     "downloading_update" to ("Скачивание обновления…" to "Downloading update…"),
-    "update_error" to ("Не удалось скачать обновление." to "Could not download the update.")
+    "update_error" to ("Не удалось скачать обновление." to "Could not download the update."),
+    "leaderboard" to ("Таблица лидеров" to "Leaderboard"),
+    "nickname" to ("Никнейм" to "Nickname"),
+    "enter_nickname" to ("Введите никнейм для рейтинга" to "Enter a leaderboard nickname"),
+    "save" to ("Сохранить" to "Save"),
+    "edit" to ("Изменить" to "Edit"),
+    "nickname_length_error" to ("Никнейм должен содержать от 2 до 20 символов." to "Nickname must be 2–20 characters."),
+    "no_leaderboard_entries" to ("Пока нет результатов. Сыграйте и установите рекорд." to "No scores yet. Play a game and set a record."),
+    "leaderboard_load_error" to ("Не удалось загрузить рейтинг. Проверьте подключение и настройки Firebase." to "Could not load the leaderboard. Check your connection and Firebase setup."),
+    "mahjong_wins" to ("Победы" to "Wins")
 )
 
 fun tr(language: String, key: String): String {

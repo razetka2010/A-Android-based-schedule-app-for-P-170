@@ -1,0 +1,32 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /leaderboards/{game}/scores/{uid} {
+      function validGame() {
+        return game in ['2048', 'snake', 'mahjong'];
+      }
+
+      function validRecord() {
+        return request.auth != null
+          && request.auth.uid == uid
+          && validGame()
+          && request.resource.data.keys().hasOnly(['uid', 'nickname', 'score', 'updatedAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.nickname is string
+          && request.resource.data.nickname.size() >= 2
+          && request.resource.data.nickname.size() <= 20
+          && request.resource.data.score is int
+          && request.resource.data.score >= 0
+          && request.resource.data.score <= 2147483647
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      allow read: if validGame();
+      allow create: if validRecord();
+      allow update: if validRecord()
+        && request.resource.data.score >= resource.data.score;
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "473250448293",
+    "project_id": "schedule-a4ad6",
+    "storage_bucket": "schedule-a4ad6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:473250448293:android:105303ccb6a94459089e4c",
+        "android_client_info": {
+          "package_name": "ru.schedule.p170"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAiF0MmzeHf9A-CwlWdBdn_nD0Eba9vyfM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
