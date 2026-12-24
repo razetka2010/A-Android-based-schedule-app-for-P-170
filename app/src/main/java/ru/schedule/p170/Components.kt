@@ -114,7 +114,14 @@ fun IosTabBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(item.icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(21.dp))
+                    Box(
+                        Modifier.size(width = 48.dp, height = 25.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .14f) else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(item.icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(21.dp))
+                    }
                     Text(item.label, color = tint, fontSize = 11.sp, lineHeight = 13.sp)
                 }
             }

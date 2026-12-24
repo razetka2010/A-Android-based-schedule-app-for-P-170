@@ -413,10 +413,30 @@ private fun ProfileHomeContent(language: String, onGame: () -> Unit, onSection: 
         item { Text(tr(language, "profile"), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold) }
         item {
             Card(shape = RoundedCornerShape(20.dp)) {
-                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth()
+                    .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface)))
+                    .padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     IosIconTile(Icons.Outlined.PersonOutline, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.width(14.dp))
                     Text(tr(language, "student"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        item {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFF3159C9), Color(0xFF6748B8))))
+                    .iosClickable(onGame).padding(18.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp))
+                        .background(Color.White.copy(alpha = .17f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.SportsEsports, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Text(tr(language, "games"), Modifier.weight(1f), color = Color.White,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("›", color = Color.White, fontSize = 26.sp)
                 }
             }
         }
@@ -424,8 +444,6 @@ private fun ProfileHomeContent(language: String, onGame: () -> Unit, onSection: 
         item {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column {
-                    ProfileRow(Icons.Outlined.SportsEsports, tr(language, "games"), onGame)
-                    HorizontalDivider()
                     ProfileRow(Icons.Outlined.Language, tr(language, "language")) { onSection("language") }
                     HorizontalDivider()
                     ProfileRow(Icons.Outlined.Palette, tr(language, "appearance")) { onSection("appearance") }

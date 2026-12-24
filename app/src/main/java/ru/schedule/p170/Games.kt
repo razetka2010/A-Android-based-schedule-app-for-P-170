@@ -44,6 +44,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.VerticalAlignBottom
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -69,6 +73,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
@@ -465,6 +470,7 @@ private data class TetrisState(
     val board: List<List<Int?>>,
     val piece: TetrisPiece,
     val nextType: Int,
+    val remainingBag: List<Int>,
     val score: Int = 0,
     val lines: Int = 0,
     val gameOver: Boolean = false
@@ -493,11 +499,12 @@ private val tetrisColors = listOf(
 )
 
 private fun newTetrisState(): TetrisState {
-    val type = (0 until tetrisShapes.size).random()
+    val bag = (0 until tetrisShapes.size).shuffled()
     return TetrisState(
         board = List(TETRIS_ROWS) { List<Int?>(TETRIS_COLUMNS) { null } },
-        piece = TetrisPiece(type),
-        nextType = (0 until tetrisShapes.size).random()
+        piece = TetrisPiece(bag[0]),
+        nextType = bag[1],
+        remainingBag = bag.drop(2)
     )
 }
 
@@ -534,10 +541,12 @@ private fun dropTetrisPiece(state: TetrisState, piece: TetrisPiece, dropPoints: 
     val nextBoard = List(clearedRows) { MutableList<Int?>(TETRIS_COLUMNS) { null } } + remainingRows
     val linePoints = listOf(0, 100, 300, 500, 800).getOrElse(clearedRows) { 800 }
     val nextPiece = TetrisPiece(state.nextType)
+    val bag = state.remainingBag.ifEmpty { (0 until tetrisShapes.size).shuffled() }
     val nextState = state.copy(
         board = nextBoard,
         piece = nextPiece,
-        nextType = (0 until tetrisShapes.size).random(),
+        nextType = bag.first(),
+        remainingBag = bag.drop(1),
         score = state.score + dropPoints + linePoints,
         lines = state.lines + clearedRows
     )
@@ -758,13 +767,42 @@ fun TetrisGameScreen(
             }
         }
         Text(tr(language, "tetris_controls"), Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton(onClick = { perform(TetrisAction.LEFT) }) { Text("←") }
-            TextButton(onClick = { perform(TetrisAction.ROTATE) }) { Text("↻") }
-            TextButton(onClick = { perform(TetrisAction.DOWN) }) { Text("↓") }
-            TextButton(onClick = { perform(TetrisAction.RIGHT) }) { Text("→") }
-            TextButton(onClick = { perform(TetrisAction.DROP) }) { Text("⇓") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val controls = listOf(
+                Triple(TetrisAction.LEFT, Icons.Outlined.KeyboardArrowLeft, if (language == "ru") "Влево" else "Left"),
+                Triple(TetrisAction.ROTATE, Icons.Outlined.Refresh, if (language == "ru") "Поворот" else "Rotate"),
+                Triple(TetrisAction.DOWN, Icons.Outlined.KeyboardArrowDown, if (language == "ru") "Вниз" else "Down"),
+                Triple(TetrisAction.RIGHT, Icons.Outlined.KeyboardArrowRight, if (language == "ru") "Вправо" else "Right"),
+                Triple(TetrisAction.DROP, Icons.Outlined.VerticalAlignBottom, if (language == "ru") "Сброс" else "Drop")
+            )
+            controls.forEach { (action, icon, label) ->
+                TetrisControlButton(
+                    icon = icon, label = label, accent = action == TetrisAction.DROP,
+                    modifier = Modifier.weight(1f), onClick = {
+                        if (!game.gameOver) {
+                            gameHaptic(context, GameHaptic.LIGHT)
+                            perform(action)
+                        }
+                    }
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun TetrisControlButton(
+    icon: ImageVector, label: String, accent: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier.height(54.dp).clip(shape)
+            .background(if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+            .iosClickable(onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(28.dp),
+            tint = if (accent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
