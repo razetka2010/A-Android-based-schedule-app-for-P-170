@@ -75,6 +75,7 @@ object AppUpdater {
         val apkUrl = release.apkUrl ?: throw IllegalStateException("В релизе нет файла APK.")
         val updateDirectory = File(context.cacheDir, "updates").apply { mkdirs() }
         val apk = File(updateDirectory, "schedule-p170-${release.version}.apk")
+        apk.delete()
 
         val connection = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
@@ -92,6 +93,15 @@ object AppUpdater {
         } finally {
             connection.disconnect()
         }
+
+        val packageInfo = context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+        if (packageInfo?.packageName != context.packageName ||
+            packageInfo.versionName != release.version
+        ) {
+            apk.delete()
+            throw IllegalStateException("Файл APK не соответствует версии ${release.version}.")
+        }
+
         apk
     }
 
