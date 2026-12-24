@@ -28,5 +28,16 @@ service cloud.firestore {
         && request.resource.data.score >= resource.data.score;
       allow delete: if false;
     }
+
+    match /leaderboards/{game}/deletedScores/{uid} {
+      function validDeletedGame() {
+        return game in ['2048', 'snake', 'mahjong', 'tetris'];
+      }
+
+      allow read: if validDeletedGame();
+      allow create, update, delete: if validDeletedGame()
+        && request.auth != null
+        && request.auth.uid == uid;
+    }
   }
 }
