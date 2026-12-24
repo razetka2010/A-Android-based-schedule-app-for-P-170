@@ -94,17 +94,21 @@ private fun ScheduleApp() {
     var weekStart by rememberSaveable { mutableStateOf(LocalDate.now().with(DayOfWeek.MONDAY)) }
     var selectedDate by rememberSaveable { mutableStateOf(LocalDate.now()) }
     val scope = rememberCoroutineScope()
+    var scheduleRequestId by remember { mutableStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val initialLoadComplete = remember { mutableStateOf(false) }
     val currentTab by rememberUpdatedState(tab)
     val currentWeekStart by rememberUpdatedState(weekStart)
 
     fun loadSchedule(from: LocalDate, days: Int) {
+        scheduleRequestId += 1
+        val requestId = scheduleRequestId
         scope.launch {
             loading = true
             scheduleError = null
             try {
                 val (lessons, note) = ScheduleApi.schedule(from, days)
+                if (requestId != scheduleRequestId) return@launch
                 for (offset in 0 until days) schedule[from.plusDays(offset.toLong())] = emptyList()
                 lessons.groupBy { runCatching { LocalDate.parse(it.dateKey) }.getOrNull() }
                     .forEach { (date, items) ->
@@ -121,9 +125,9 @@ private fun ScheduleApp() {
                     }
                 }
             } catch (error: Exception) {
-                scheduleError = error.message ?: "Неизвестная ошибка."
+                if (requestId == scheduleRequestId) scheduleError = error.message ?: "Неизвестная ошибка."
             } finally {
-                loading = false
+                if (requestId == scheduleRequestId) loading = false
             }
         }
     }

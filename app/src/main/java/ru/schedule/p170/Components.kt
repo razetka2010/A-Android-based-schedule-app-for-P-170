@@ -75,7 +75,7 @@ fun gameHaptic(context: Context, effect: GameHaptic) {
     } ?: return
     if (!vibrator.hasVibrator()) return
     val duration = when (effect) {
-        GameHaptic.LIGHT -> 12L
+        GameHaptic.LIGHT -> 22L
         GameHaptic.SUCCESS -> 34L
         GameHaptic.FAILURE -> 58L
     }
@@ -108,14 +108,14 @@ fun IosTabBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(54.dp)
+                        .height(58.dp)
                         .iosClickable { onSelect(index) }
-                        .padding(vertical = 5.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-                    Text(item.label, color = tint, fontSize = 10.sp, lineHeight = 12.sp)
+                    Icon(item.icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(21.dp))
+                    Text(item.label, color = tint, fontSize = 11.sp, lineHeight = 13.sp)
                 }
             }
         }

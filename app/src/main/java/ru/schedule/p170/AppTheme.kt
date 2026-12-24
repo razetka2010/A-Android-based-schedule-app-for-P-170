@@ -14,29 +14,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF007AFF),
+    primary = Color(0xFF3568E8),
     onPrimary = Color.White,
-    background = Color(0xFFF2F2F7),
+    background = Color(0xFFF5F6FA),
     onBackground = Color(0xFF000000),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF000000),
-    surfaceVariant = Color(0xFFE5E5EA),
-    onSurfaceVariant = Color(0xFF6C6C70),
-    outline = Color(0xFFC6C6C8),
-    outlineVariant = Color(0xFFD1D1D6)
+    surfaceVariant = Color(0xFFE9ECF4),
+    onSurfaceVariant = Color(0xFF667085),
+    outline = Color(0xFFC9CFDB),
+    outlineVariant = Color(0xFFE1E5ED)
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF0A84FF),
+    primary = Color(0xFF8BAAFF),
     onPrimary = Color.White,
-    background = Color(0xFF000000),
+    background = Color(0xFF10131A),
     onBackground = Color.White,
-    surface = Color(0xFF1C1C1E),
+    surface = Color(0xFF191E28),
     onSurface = Color.White,
-    surfaceVariant = Color(0xFF2C2C2E),
-    onSurfaceVariant = Color(0xFF98989D),
-    outline = Color(0xFF48484A),
-    outlineVariant = Color(0xFF38383A)
+    surfaceVariant = Color(0xFF252C39),
+    onSurfaceVariant = Color(0xFFA3ADC0),
+    outline = Color(0xFF485164),
+    outlineVariant = Color(0xFF303847)
 )
 
 private val IosTypography = Typography().let { defaults ->

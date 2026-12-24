@@ -25,6 +25,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,8 +43,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Card
@@ -165,7 +165,6 @@ private fun GameMenuCard(emoji: String, title: String, subtitle: String, color: 
 }
 
 private data class SnakeCell(val x: Int, val y: Int)
-private data class DrawSnakeCell(val x: Float, val y: Float)
 private enum class SnakeDirection {
     UP, DOWN, LEFT, RIGHT;
 
@@ -182,6 +181,8 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var snake by remember { mutableStateOf(listOf(SnakeCell(5, 8), SnakeCell(4, 8), SnakeCell(3, 8))) }
+    var previousSnake by remember { mutableStateOf(snake) }
+    val movement = remember { Animatable(1f) }
     var food by remember { mutableStateOf(SnakeCell(10, 8)) }
     var direction by remember { mutableStateOf(SnakeDirection.RIGHT) }
     var queuedDirections by remember { mutableStateOf(emptyList<SnakeDirection>()) }
@@ -189,20 +190,24 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
     var best by remember { mutableStateOf(preferences.getInt("bestSnake", 0)) }
     var running by remember { mutableStateOf(false) }
     var gameOver by remember { mutableStateOf(false) }
-    val latestDirection by rememberUpdatedState(queuedDirections.lastOrNull() ?: direction)
     val latestTurn by rememberUpdatedState<(SnakeDirection) -> Unit> { next ->
         val plannedDirection = queuedDirections.lastOrNull() ?: direction
-        if (!gameOver && queuedDirections.size < 2 &&
+        val validTurn = if (running) {
             next != plannedDirection && next != plannedDirection.opposite()
-        ) {
+        } else {
+            next != direction.opposite()
+        }
+        if (!gameOver && queuedDirections.size < 2 && validTurn) {
             gameHaptic(context, GameHaptic.LIGHT)
-            queuedDirections = queuedDirections + next
+            if (running && next != plannedDirection) queuedDirections = queuedDirections + next
+            else if (!running) direction = next
             running = true
         }
     }
 
     fun reset() {
         snake = listOf(SnakeCell(5, 8), SnakeCell(4, 8), SnakeCell(3, 8))
+        previousSnake = snake
         food = SnakeCell(10, 8)
         direction = SnakeDirection.RIGHT
         queuedDirections = emptyList()
@@ -213,7 +218,7 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
 
     LaunchedEffect(running, gameOver) {
         while (running && !gameOver) {
-            delay((150 - (score / 3) * 6).coerceAtLeast(70).toLong())
+            val stepDuration = (120 - (score / 3) * 4).coerceAtLeast(65)
             val head = snake.first()
             val stepDirection = queuedDirections.firstOrNull() ?: direction
             if (queuedDirections.isNotEmpty()) queuedDirections = queuedDirections.drop(1)
@@ -232,12 +237,15 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
                 running = false
                 break
             }
+            movement.snapTo(0f)
+            previousSnake = snake
             snake = listOf(next) + if (eating) snake else snake.dropLast(1)
             if (eating) {
                 gameHaptic(context, GameHaptic.SUCCESS)
                 score += 1
                 food = randomFood(snake)
             }
+            movement.animateTo(1f, tween(stepDuration, easing = LinearEasing))
         }
     }
     LaunchedEffect(score) {
@@ -256,19 +264,6 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
             }
         }
     }
-    val animatedSnake = snake.mapIndexed { index, cell ->
-        val x by animateFloatAsState(
-            cell.x.toFloat(),
-            animationSpec = tween(110, easing = LinearEasing),
-            label = "snake-x-$index"
-        )
-        val y by animateFloatAsState(
-            cell.y.toFloat(),
-            animationSpec = tween(110, easing = LinearEasing),
-            label = "snake-y-$index"
-        )
-        DrawSnakeCell(x, y)
-    }
     val foodPulse by rememberInfiniteTransition(label = "snake-food-pulse").animateFloat(
         initialValue = .8f,
         targetValue = 1.12f,
@@ -280,12 +275,38 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
     )
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().pointerInput(gameOver) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var handled = false
+                do {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    val dragX = change.position.x - down.position.x
+                    val dragY = change.position.y - down.position.y
+                    if (!handled && maxOf(kotlin.math.abs(dragX), kotlin.math.abs(dragY)) >= 8.dp.toPx()) {
+                        handled = true
+                        val next = if (kotlin.math.abs(dragX) > kotlin.math.abs(dragY)) {
+                            if (dragX > 0) SnakeDirection.RIGHT else SnakeDirection.LEFT
+                        } else if (dragY > 0) SnakeDirection.DOWN else SnakeDirection.UP
+                        latestTurn(next)
+                    }
+                    if (handled) change.consume()
+                } while (change.pressed)
+            }
+        }.padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹  ${tr(language, "games")}") }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = {
+                gameHaptic(context, GameHaptic.LIGHT)
+                reset()
+            }) {
+                Icon(Icons.Outlined.Refresh, contentDescription = tr(language, "new_game"))
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ScoreCard(tr(language, "score"), score.toString())
@@ -293,26 +314,6 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
         }
         Canvas(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
-                .pointerInput(Unit) {
-                    var dragX = 0f
-                    var dragY = 0f
-                    detectDragGestures(
-                        onDragStart = { dragX = 0f; dragY = 0f },
-                        onDragEnd = {
-                            val next = if (kotlin.math.abs(dragX) > kotlin.math.abs(dragY)) {
-                                if (dragX > 0) SnakeDirection.RIGHT else SnakeDirection.LEFT
-                            } else {
-                                if (dragY > 0) SnakeDirection.DOWN else SnakeDirection.UP
-                            }
-                            if (next != latestDirection.opposite()) latestTurn(next)
-                        },
-                        onDrag = { change, amount ->
-                            dragX += amount.x
-                            dragY += amount.y
-                            change.consume()
-                        }
-                    )
-                }
                 .pointerInput(Unit) {
                     detectTapGestures(onDoubleTap = {
                         gameHaptic(context, GameHaptic.LIGHT)
@@ -353,18 +354,42 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
                 topLeft = Offset(foodCenter.x + cellSize * .02f, foodCenter.y - cellSize * .42f),
                 size = Size(cellSize * .22f, cellSize * .12f)
             )
-            animatedSnake.forEachIndexed { index, cell ->
-                val inset = if (index == 0) cellSize * .055f else cellSize * .08f
-                val segmentSize = cellSize - inset * 2
-                drawRoundRect(
-                    color = if (index == 0) Color(0xFF8CEB9B)
-                    else if (index % 2 == 0) Color(0xFF43C879) else Color(0xFF36B96D),
-                    topLeft = Offset(cell.x * cellSize + inset, cell.y * cellSize + inset),
-                    size = Size(segmentSize, segmentSize),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cellSize * .43f)
-                )
+            val fraction = movement.value
+            fun segmentPosition(index: Int, cell: SnakeCell): Offset {
+                val old = previousSnake.getOrNull(index) ?: previousSnake.last()
+                return Offset(old.x + (cell.x - old.x) * fraction, old.y + (cell.y - old.y) * fraction)
             }
-            animatedSnake.firstOrNull()?.let { head ->
+            fun center(index: Int): Offset {
+                val cell = segmentPosition(index, snake[index])
+                return Offset((cell.x + .5f) * cellSize, (cell.y + .5f) * cellSize)
+            }
+            val body = androidx.compose.ui.graphics.Path()
+            val headCenter = center(0)
+            body.moveTo(headCenter.x, headCenter.y)
+            for (index in 1 until snake.lastIndex) {
+                val point = center(index)
+                val next = center(index + 1)
+                body.quadraticTo(point.x, point.y, (point.x + next.x) / 2, (point.y + next.y) / 2)
+            }
+            val tail = center(snake.lastIndex)
+            body.lineTo(tail.x, tail.y)
+            fun bodyStroke(width: Float) = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = width, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round
+            )
+            drawPath(body, Color(0xFF126A4A), style = bodyStroke(cellSize * .94f))
+            drawPath(body, Color(0xFF39BC78), style = bodyStroke(cellSize * .79f))
+            drawPath(body, Color(0xFF63D991), style = bodyStroke(cellSize * .24f))
+            for (index in 2 until snake.size step 2) {
+                val spot = center(index)
+                drawCircle(Color(0xFF23975E), radius = cellSize * .12f, center = spot)
+                drawCircle(Color(0xFF92EAB0), radius = cellSize * .045f,
+                    center = Offset(spot.x - cellSize * .04f, spot.y - cellSize * .04f))
+            }
+            drawCircle(Color(0xFF176D4D), radius = cellSize * .51f, center = headCenter)
+            drawCircle(Color(0xFF76E99C), radius = cellSize * .45f, center = headCenter)
+            snake.firstOrNull()?.let { target ->
+                val head = segmentPosition(0, target)
                 val plannedDirection = queuedDirections.firstOrNull() ?: direction
                 val eyeCenters = when (plannedDirection) {
                     SnakeDirection.RIGHT -> listOf(
@@ -541,10 +566,7 @@ private fun moveTetris(state: TetrisState, action: TetrisAction): TetrisState {
         TetrisAction.DOWN, TetrisAction.TICK -> {
             val moved = state.piece.copy(y = state.piece.y + 1)
             if (canPlaceTetrisPiece(state.board, moved)) {
-                state.copy(
-                    piece = moved,
-                    score = state.score + if (action == TetrisAction.DOWN) 1 else 0
-                )
+                state.copy(piece = moved)
             } else {
                 dropTetrisPiece(state, state.piece, 0)
             }
@@ -1307,12 +1329,12 @@ fun Game2048Screen(
                             }
                             val x by animateDpAsState(
                                 targetValue = (cellSize + gap) * col,
-                                animationSpec = spring(dampingRatio = .82f, stiffness = 720f),
+                                animationSpec = spring(dampingRatio = .72f, stiffness = 520f),
                                 label = "2048-x-${it.id}"
                             )
                             val y by animateDpAsState(
                                 targetValue = (cellSize + gap) * row,
-                                animationSpec = spring(dampingRatio = .82f, stiffness = 720f),
+                                animationSpec = spring(dampingRatio = .72f, stiffness = 520f),
                                 label = "2048-y-${it.id}"
                             )
                             val tileBackground by animateColorAsState(
@@ -1327,6 +1349,7 @@ fun Game2048Screen(
                                         scaleX = tileScale.value
                                         scaleY = tileScale.value
                                     }
+                                    .shadow(5.dp, RoundedCornerShape(10.dp))
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(tileBackground),
                                 contentAlignment = Alignment.Center
