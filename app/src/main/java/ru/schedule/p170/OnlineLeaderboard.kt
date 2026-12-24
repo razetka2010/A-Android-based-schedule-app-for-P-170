@@ -35,6 +35,13 @@ object OnlineLeaderboard {
         } ?: error("Firebase не вернул анонимный профиль.")
 
         val firestore = FirebaseFirestore.getInstance(app)
+        val deletedDocument = firestore
+            .collection("leaderboards")
+            .document(game)
+            .collection("deletedScores")
+            .document(user.uid)
+        if (deletedDocument.get().await().exists()) return
+
         val scoreDocument = firestore
             .collection("leaderboards")
             .document(game)
@@ -62,7 +69,18 @@ object OnlineLeaderboard {
         val auth = FirebaseAuth.getInstance(app)
         if (auth.currentUser == null) auth.signInAnonymously().await()
 
-        return FirebaseFirestore.getInstance(app)
+        val firestore = FirebaseFirestore.getInstance(app)
+        val deletedUidSnapshot = firestore
+            .collection("leaderboards")
+            .document(game)
+            .collection("deletedScores")
+            .get()
+            .await()
+        val deletedUid = deletedUidSnapshot.documents
+            .mapNotNull { it.id }
+            .toSet()
+
+        return firestore
             .collection("leaderboards")
             .document(game)
             .collection("scores")
@@ -72,6 +90,7 @@ object OnlineLeaderboard {
             .await()
             .documents
             .mapNotNull { document ->
+                if (document.id in deletedUid) return@mapNotNull null
                 val nickname = document.getString("nickname") ?: return@mapNotNull null
                 val score = document.getLong("score") ?: return@mapNotNull null
                 LeaderboardEntry(nickname, score)
