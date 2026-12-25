@@ -88,7 +88,7 @@ fun LeaderboardScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            TextButton(onClick = onBack) { Text("‹  ${tr(language, "games")}") }
+            GameBackButton(language, "games", onBack)
             Text(tr(language, "leaderboard"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         TextButton(

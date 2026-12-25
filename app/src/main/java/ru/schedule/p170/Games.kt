@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
@@ -100,7 +101,7 @@ fun GamesHub(language: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack) { Text("‹  ${tr(language, "profile")}") }
+                GameBackButton(language, "profile", onBack)
                 Text(tr(language, "games"), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             }
         }
@@ -138,6 +139,22 @@ fun GamesHub(language: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
                 gameHaptic(context, GameHaptic.LIGHT)
                 onSelect("leaderboard")
             }
+        }
+    }
+}
+
+@Composable
+fun GameBackButton(language: String, destination: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(tr(language, destination), fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -312,7 +329,7 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹  ${tr(language, "games")}") }
+            GameBackButton(language, "games", onBack)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = {
                 gameHaptic(context, GameHaptic.LIGHT)
@@ -675,7 +692,7 @@ fun TetrisGameScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            TextButton(onClick = onBack) { Text("‹  ${tr(language, "games")}") }
+            GameBackButton(language, "games", onBack)
             Text(tr(language, "tetris"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             IconButton(onClick = ::restart) {
                 Icon(Icons.Outlined.Refresh, contentDescription = tr(language, "new_game"))
@@ -1065,7 +1082,7 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            TextButton(onClick = onBack) { Text("‹  ${tr(language, "games")}") }
+            GameBackButton(language, "games", onBack)
             IconButton(onClick = ::restart) {
                 Icon(
                     imageVector = Icons.Outlined.Refresh,
@@ -1409,7 +1426,7 @@ fun Game2048Screen(
 
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹  ${tr(language, "games")}") }
+            GameBackButton(language, "games", onBack)
         }
         Text("2048", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
