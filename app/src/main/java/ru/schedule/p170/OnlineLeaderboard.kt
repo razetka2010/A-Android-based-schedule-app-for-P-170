@@ -23,7 +23,8 @@ object OnlineLeaderboard {
         context: Context,
         game: String,
         nickname: String,
-        score: Long
+        score: Long,
+        isNewRecord: Boolean = false
     ) {
         require(game in supportedGames) { "Неизвестная игра." }
         require(nickname.length in 2..20) { "Никнейм должен содержать от 2 до 20 символов." }
@@ -40,7 +41,10 @@ object OnlineLeaderboard {
             .document(game)
             .collection("deletedScores")
             .document(user.uid)
-        if (deletedDocument.get().await().exists()) return
+        if (deletedDocument.get().await().exists()) {
+            if (!isNewRecord) return
+            deletedDocument.delete().await()
+        }
 
         val scoreDocument = firestore
             .collection("leaderboards")

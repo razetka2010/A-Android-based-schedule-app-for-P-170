@@ -261,7 +261,13 @@ fun SnakeGameScreen(language: String, onBack: () -> Unit, preferences: SharedPre
             if (nickname.isNotBlank() && OnlineLeaderboard.isConfigured(context)) {
                 scope.launch {
                     try {
-                        OnlineLeaderboard.submitRecord(context, "snake", nickname, score.toLong())
+                        OnlineLeaderboard.submitRecord(
+                            context,
+                            "snake",
+                            nickname,
+                            score.toLong(),
+                            isNewRecord = true
+                        )
                     } catch (error: Exception) {
                         Log.w("Leaderboard", "Could not submit Snake record", error)
                     }
@@ -637,7 +643,13 @@ fun TetrisGameScreen(
             if (nickname.isNotBlank() && OnlineLeaderboard.isConfigured(context)) {
                 scope.launch {
                     try {
-                        OnlineLeaderboard.submitRecord(context, "tetris", nickname, game.score.toLong())
+                        OnlineLeaderboard.submitRecord(
+                            context,
+                            "tetris",
+                            nickname,
+                            game.score.toLong(),
+                            isNewRecord = true
+                        )
                     } catch (error: Exception) {
                         Log.w("Leaderboard", "Could not submit Tetris record", error)
                     }
@@ -939,7 +951,8 @@ fun MahjongGameScreen(language: String, onBack: () -> Unit, preferences: SharedP
                                 context,
                                 "mahjong",
                                 nickname,
-                                wins.toLong()
+                                wins.toLong(),
+                                isNewRecord = true
                             )
                         } catch (error: Exception) {
                             Log.w("Leaderboard", "Could not submit Mahjong record", error)
@@ -1272,7 +1285,13 @@ fun Game2048Screen(
             if (nickname.isNotBlank() && OnlineLeaderboard.isConfigured(context)) {
                 scope.launch {
                     try {
-                        OnlineLeaderboard.submitRecord(context, "2048", nickname, score.toLong())
+                        OnlineLeaderboard.submitRecord(
+                            context,
+                            "2048",
+                            nickname,
+                            score.toLong(),
+                            isNewRecord = true
+                        )
                     } catch (error: Exception) {
                         Log.w("Leaderboard", "Could not submit 2048 record", error)
                     }
