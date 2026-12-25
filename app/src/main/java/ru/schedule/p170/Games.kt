@@ -49,10 +49,12 @@ import androidx.compose.material.icons.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.VerticalAlignBottom
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -616,6 +618,12 @@ fun TetrisGameScreen(
     val scope = rememberCoroutineScope()
     var game by remember { mutableStateOf(newTetrisState()) }
     var best by remember { mutableIntStateOf(preferences.getInt("bestTetris", 0)) }
+    var showLeaderboardDialog by rememberSaveable { mutableStateOf(false) }
+    var nicknameInput by rememberSaveable {
+        mutableStateOf(preferences.getString("leaderboardNickname", "").orEmpty())
+    }
+    var nicknameError by remember { mutableStateOf<String?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
 
     fun perform(action: TetrisAction) {
         game = moveTetris(game, action)
@@ -773,7 +781,20 @@ fun TetrisGameScreen(
                     ) {
                         Text(tr(language, "game_over"), fontWeight = FontWeight.Bold)
                         Text("${tr(language, "score")}: ${game.score}")
-                        TextButton(onClick = ::restart) { Text(tr(language, "new_game")) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = ::restart) {
+                                Text(tr(language, "play_again"))
+                            }
+                            TextButton(
+                                onClick = {
+                                    nicknameInput = preferences.getString("leaderboardNickname", "").orEmpty()
+                                    nicknameError = null
+                                    showLeaderboardDialog = true
+                                }
+                            ) {
+                                Text(tr(language, "to_leaderboard"))
+                            }
+                        }
                     }
                 }
             }
@@ -799,6 +820,77 @@ fun TetrisGameScreen(
                 )
             }
         }
+    }
+
+    if (showLeaderboardDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isSubmitting) showLeaderboardDialog = false
+            },
+            title = { Text(tr(language, "enter_nickname")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = nicknameInput,
+                        onValueChange = { nicknameInput = it.take(20) },
+                        singleLine = true,
+                        label = { Text(tr(language, "nickname")) },
+                        isError = nicknameError != null,
+                        enabled = !isSubmitting
+                    )
+                    nicknameError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isSubmitting,
+                    onClick = {
+                        val nickname = nicknameInput.trim()
+                        if (nickname.length !in 2..20) {
+                            nicknameError = tr(language, "nickname_length_error")
+                            return@TextButton
+                        }
+                        if (!OnlineLeaderboard.isConfigured(context)) {
+                            nicknameError = tr(language, "leaderboard_load_error")
+                            return@TextButton
+                        }
+                        isSubmitting = true
+                        scope.launch {
+                            try {
+                                OnlineLeaderboard.submitRecord(
+                                    context,
+                                    "tetris",
+                                    nickname,
+                                    game.score.toLong(),
+                                    isNewRecord = true
+                                )
+                                preferences.edit().putString("leaderboardNickname", nickname).apply()
+                                showLeaderboardDialog = false
+                                nicknameError = null
+                            } catch (error: Exception) {
+                                Log.e("Leaderboard", "Could not submit Tetris score", error)
+                                nicknameError = error.localizedMessage
+                                    ?: tr(language, "leaderboard_load_error")
+                            } finally {
+                                isSubmitting = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (isSubmitting) tr(language, "saving") else tr(language, "save"))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isSubmitting,
+                    onClick = { showLeaderboardDialog = false }
+                ) {
+                    Text(tr(language, "cancel"))
+                }
+            }
+        )
     }
 }
 
